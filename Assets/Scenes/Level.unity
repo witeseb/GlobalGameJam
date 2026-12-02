@@ -3324,37 +3324,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 194761376}
   m_Mesh: {fileID: -3099183463934272234, guid: c1eb40a7dd1ab7440845fccf91434033, type: 3}
---- !u!1 &194856144
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 194856145}
-  m_Layer: 0
-  m_Name: BossPatrolPoint
-  m_TagString: Untagged
-  m_Icon: {fileID: 419385456094870383, guid: 0000000000000000d000000000000000, type: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &194856145
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 194856144}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 2.01, y: 0, z: -4.7}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 1164816924}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &197159330
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -4276,16 +4245,6 @@ Transform:
 Transform:
   m_CorrespondingSourceObject: {fileID: 3324949123608509300, guid: 30ad7eead5298fe4d911ec2f044c9337, type: 3}
   m_PrefabInstance: {fileID: 1577134065}
-  m_PrefabAsset: {fileID: 0}
---- !u!4 &253104077 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: 5903134883978647935, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
-  m_PrefabInstance: {fileID: 1837196827}
-  m_PrefabAsset: {fileID: 0}
---- !u!1 &254774664 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 1097944989891838636, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
-  m_PrefabInstance: {fileID: 1837196827}
   m_PrefabAsset: {fileID: 0}
 --- !u!1 &255754259
 GameObject:
@@ -17287,6 +17246,10 @@ PrefabInstance:
       propertyPath: m_StaticEditorFlags
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 3536212370425656770, guid: a4b03bd14960b63419e5dd4a07f1977f, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -1.272
+      objectReference: {fileID: 0}
     - target: {fileID: 3718116986744154251, guid: a4b03bd14960b63419e5dd4a07f1977f, type: 3}
       propertyPath: m_StaticEditorFlags
       value: 0
@@ -18797,13 +18760,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
-    m_AddedGameObjects:
-    - targetCorrespondingSourceObject: {fileID: 457142363651259766, guid: 02569b42271ab6043ab537c0633b0d92, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 1658026236}
-    - targetCorrespondingSourceObject: {fileID: 457142363651259766, guid: 02569b42271ab6043ab537c0633b0d92, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 194856145}
+    m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 02569b42271ab6043ab537c0633b0d92, type: 3}
 --- !u!4 &1164816924 stripped
@@ -23449,7 +23406,6 @@ Transform:
   - {fileID: 1589664563}
   - {fileID: 712127862}
   - {fileID: 1817241965}
-  - {fileID: 253104077}
   - {fileID: 1556217564}
   - {fileID: 328431515}
   - {fileID: 421457963}
@@ -25675,37 +25631,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PatrolWaypoint
   kind: 0
---- !u!1 &1658026235
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1658026236}
-  m_Layer: 0
-  m_Name: BossPatrolPoint
-  m_TagString: Untagged
-  m_Icon: {fileID: 419385456094870383, guid: 0000000000000000d000000000000000, type: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &1658026236
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1658026235}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 2.01, y: 0, z: -20.2}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 1164816924}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1665038075
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -28063,99 +27988,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 2152643770962781025, guid: 87d7672ea8fb47d4d830f60c18b59339, type: 3}
   m_PrefabInstance: {fileID: 947931274}
   m_PrefabAsset: {fileID: 0}
---- !u!1001 &1837196827
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 1503989421}
-    m_Modifications:
-    - target: {fileID: 1097944989891838636, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
-      propertyPath: m_StaticEditorFlags
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2061351626406026029, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
-      propertyPath: pointA
-      value: 
-      objectReference: {fileID: 1658026236}
-    - target: {fileID: 2061351626406026029, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
-      propertyPath: pointB
-      value: 
-      objectReference: {fileID: 194856145}
-    - target: {fileID: 2309394460043611542, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
-      propertyPath: suspicionMeterUI
-      value: 
-      objectReference: {fileID: 254774664}
-    - target: {fileID: 4275621530950203659, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
-      propertyPath: m_Name
-      value: Boss
-      objectReference: {fileID: 0}
-    - target: {fileID: 4275621530950203659, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
-      propertyPath: m_StaticEditorFlags
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 5903134883978647935, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 35.17
-      objectReference: {fileID: 0}
-    - target: {fileID: 5903134883978647935, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: -1.2313813
-      objectReference: {fileID: 0}
-    - target: {fileID: 5903134883978647935, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: -27.01
-      objectReference: {fileID: 0}
-    - target: {fileID: 5903134883978647935, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 0.69950515
-      objectReference: {fileID: 0}
-    - target: {fileID: 5903134883978647935, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: -0
-      objectReference: {fileID: 0}
-    - target: {fileID: 5903134883978647935, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: -0.71462756
-      objectReference: {fileID: 0}
-    - target: {fileID: 5903134883978647935, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: -0
-      objectReference: {fileID: 0}
-    - target: {fileID: 5903134883978647935, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 5903134883978647935, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: -91.225
-      objectReference: {fileID: 0}
-    - target: {fileID: 5903134883978647935, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 5967612155949535487, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
-      propertyPath: m_StaticEditorFlags
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7562834462047444098, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
-      propertyPath: m_StaticEditorFlags
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 8263795934218943311, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
-      propertyPath: m_StaticEditorFlags
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 8772657067612195978, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
-      propertyPath: m_StaticEditorFlags
-      value: 0
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
 --- !u!1 &1845383751
 GameObject:
   m_ObjectHideFlags: 0
@@ -28440,6 +28272,8 @@ GameObject:
   - component: {fileID: 1857661641}
   - component: {fileID: 1857661643}
   - component: {fileID: 1857661644}
+  - component: {fileID: 1857661646}
+  - component: {fileID: 1857661645}
   m_Layer: 0
   m_Name: Spawner
   m_TagString: Untagged
@@ -28507,6 +28341,59 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: '::'
   spawnPointsContainer: {fileID: 763197801}
+--- !u!114 &1857661645
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1857661640}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a80a4870278ec44ca3e0fb910cee884, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EscapePhase
+  playerInventory: {fileID: 0}
+  bossSpawner: {fileID: 0}
+  bossSpawnDelay: 1
+  alarmStinger: {fileID: 0}
+  stingerVolume: 1
+  shakeStrength: 1.5
+  shakeDuration: 0.6
+  musicSource: {fileID: 0}
+  escapeMusic: {fileID: 0}
+  musicFadeTime: 0.5
+  catFleeSpeed: 5
+  catUnseenDespawnDelay: 0.25
+  catMaxFleeTime: 8
+  sightBlockers:
+    serializedVersion: 2
+    m_Bits: 129
+  livesHud: {fileID: 0}
+  bossWarningHud: {fileID: 0}
+--- !u!114 &1857661646
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1857661640}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1a96556b9d128144786cddb7659f8dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BossSpawner
+  bossPrefab: {fileID: 4275621530950203659, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
+  spawnParent: {fileID: 0}
+  minSpawnPathDistance: 12
+  maxSpawnPathDistance: 25
+  minExitDistance: 10
+  bossHeight: 1.9
+  sightBlockers:
+    serializedVersion: 2
+    m_Bits: 129
+  randomCandidates: 120
+  drawGizmos: 1
 --- !u!4 &1860827303 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5458076493414755597, guid: b70a0355ce13fa3408dc07e92a98a5db, type: 3}

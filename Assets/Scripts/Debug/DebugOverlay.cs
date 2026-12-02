@@ -1,0 +1,897 @@
+using System.Collections.Generic;
+using System.Text;
+using UnityEngine;
+using UnityEngine.AI;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+
+// Runtime debug tools. Created automatically in the Editor and in development builds
+// (never in release builds), survives scene loads, and needs nothing placed in a scene.
+//
+//   F1 or `  debug panel: game state, cheats, phase/flow controls, teleports, cats, time scale
+//   F2       free camera (see DebugFreeCamera for its controls)
+//   F3       world overlay: cat vision cones, states, NavMesh paths, scent trail, key objects
+//
+// While the panel or the free camera is open, the player's movement and look are blocked.
+public class DebugOverlay : MonoBehaviour
+{
+	static DebugOverlay instance;
+
+	[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+	static void Bootstrap()
+	{
+		if (!Debug.isDebugBuild || instance != null)
+			return;
+
+		var go = new GameObject("[DebugOverlay]");
+		DontDestroyOnLoad(go);
+		instance = go.AddComponent<DebugOverlay>();
+	}
+
+	// ---------------- UI state ----------------
+	bool panelOpen;
+	bool showWorld;
+	bool showLabels = true;
+	bool showVision = true;
+	bool showPaths = true;
+	bool showScent = true;
+	bool showMarkers = true;
+	bool freezeAI;
+	bool frozenApplied;
+
+	bool foldStatus = true, foldCheats = true, foldFlow = true, foldTeleport = false,
+		foldCats = true, foldTime = true, foldView = false;
+
+	Rect windowRect = new Rect(12f, 12f, 360f, 600f);
+	Vector2 scroll;
+	float guiScale = 1f;
+
+	DebugFreeCamera freeCam;
+
+	// ---------------- scene references (refreshed periodically) ----------------
+	PlayerController player;
+	PlayerLives lives;
+	PlayerInventory inventory;
+	PlayerMask mask;
+	ScentTrail scent;
+	MaskMeterController maskMeter;
+	EscapePhase escape;
+	BossSpawner bossSpawner;
+	PlayerSpawnManager spawnManager;
+	LevelGenerator levelGenerator;
+	BossCatAI boss;
+	BigCheese bigCheese;
+	ExtractionPoint exit;
+	readonly List<RegularCatAI> cats = new List<RegularCatAI>();
+	float refreshTimer;
+
+	// ---------------- input / cursor ownership ----------------
+	PlayerController lockedPlayer;
+	bool controlLockApplied;
+	bool weDisabledControl;
+	bool cursorOwned;
+	bool savedCursorVisible;
+	CursorLockMode savedCursorLock;
+
+	// ---------------- stats ----------------
+	float fpsSmoothed;
+
+	// ---------------- drawing ----------------
+	Material lineMaterial;
+	GUIStyle labelStyle, headerStyle, smallStyle;
+	readonly StringBuilder sb = new StringBuilder(256);
+	static readonly float[] TimeScales = { 0f, 0.1f, 0.25f, 0.5f, 1f, 2f, 4f };
+
+	void OnEnable() => SceneManager.sceneLoaded += OnSceneLoaded;
+	void OnDisable() => SceneManager.sceneLoaded -= OnSceneLoaded;
+
+	void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+	{
+		// The free camera lived in the old scene and is gone with it.
+		freeCam = null;
+		controlLockApplied = false;
+		weDisabledControl = false;
+		lockedPlayer = null;
+		RefreshReferences();
+	}
+
+	// ================= UPDATE =================
+	void Update()
+	{
+		var keyboard = Keyboard.current;
+		if (keyboard != null)
+		{
+			if (keyboard.f1Key.wasPressedThisFrame || keyboard.backquoteKey.wasPressedThisFrame)
+				panelOpen = !panelOpen;
+			if (keyboard.f2Key.wasPressedThisFrame)
+				ToggleFreeCam();
+			if (keyboard.f3Key.wasPressedThisFrame)
+				showWorld = !showWorld;
+		}
+
+		float dt = Time.unscaledDeltaTime;
+		if (dt > 0f)
+			fpsSmoothed = Mathf.Lerp(fpsSmoothed, 1f / dt, 0.1f);
+
+		bool active = panelOpen || showWorld || freeCam != null || freezeAI || frozenApplied;
+		refreshTimer -= dt;
+		if (active && refreshTimer <= 0f)
+		{
+			refreshTimer = 0.5f;
+			RefreshReferences();
+			ApplyFreeze();
+		}
+
+		if (freeCam != null)
+			freeCam.PanelOpen = panelOpen;
+
+		UpdateControlLock();
+		UpdateCursor();
+	}
+
+	void RefreshReferences()
+	{
+		player = FindAnyObjectByType<PlayerController>();
+		lives = player != null ? player.GetComponent<PlayerLives>() : null;
+		inventory = player != null ? player.GetComponent<PlayerInventory>() : null;
+		mask = player != null ? player.GetComponent<PlayerMask>() : null;
+		scent = player != null ? player.GetComponent<ScentTrail>() : null;
+		maskMeter = FindAnyObjectByType<MaskMeterController>();
+		escape = FindAnyObjectByType<EscapePhase>();
+		bossSpawner = FindAnyObjectByType<BossSpawner>();
+		spawnManager = FindAnyObjectByType<PlayerSpawnManager>();
+		levelGenerator = FindAnyObjectByType<LevelGenerator>();
+		boss = FindAnyObjectByType<BossCatAI>();
+		bigCheese = FindAnyObjectByType<BigCheese>();
+		exit = FindAnyObjectByType<ExtractionPoint>();
+
+		cats.Clear();
+		cats.AddRange(FindObjectsByType<RegularCatAI>(FindObjectsInactive.Exclude));
+	}
+
+	// Blocks the player's movement/look while the panel or free camera is open.
+	// Re-applied every frame because a catch re-enables control when the player respawns.
+	void UpdateControlLock()
+	{
+		if (lockedPlayer != player)
+		{
+			lockedPlayer = player;
+			controlLockApplied = false;
+			weDisabledControl = false;
+		}
+		if (player == null)
+			return;
+
+		bool wantLock = panelOpen || freeCam != null;
+		if (wantLock)
+		{
+			controlLockApplied = true;
+			if (player.ControlEnabled)
+			{
+				player.SetControlEnabled(false);
+				weDisabledControl = true;
+			}
+		}
+		else if (controlLockApplied)
+		{
+			controlLockApplied = false;
+			if (weDisabledControl && (lives == null || !lives.IsGameOver))
+				player.SetControlEnabled(true);
+			weDisabledControl = false;
+		}
+	}
+
+	void UpdateCursor()
+	{
+		bool want = panelOpen || freeCam != null;
+		if (want && !cursorOwned)
+		{
+			cursorOwned = true;
+			savedCursorVisible = Cursor.visible;
+			savedCursorLock = Cursor.lockState;
+		}
+
+		if (want)
+		{
+			bool flying = freeCam != null && !panelOpen;
+			Cursor.lockState = flying ? CursorLockMode.Locked : CursorLockMode.None;
+			Cursor.visible = !flying;
+		}
+		else if (cursorOwned)
+		{
+			cursorOwned = false;
+			Cursor.lockState = savedCursorLock;
+			Cursor.visible = savedCursorVisible;
+		}
+	}
+
+	void ToggleFreeCam()
+	{
+		if (freeCam != null)
+		{
+			freeCam.Release();
+			freeCam = null;
+			return;
+		}
+
+		Camera source = player != null && player.playerCamera != null ? player.playerCamera : Camera.main;
+		freeCam = DebugFreeCamera.Create(source);
+	}
+
+	// Freezing disables the cat brains and movers and stops their agents. Cats spawned while
+	// frozen (e.g. the boss) are picked up on the next refresh.
+	void ApplyFreeze()
+	{
+		if (!freezeAI && !frozenApplied)
+			return;
+
+		bool frozen = freezeAI;
+		foreach (var cat in cats)
+			if (cat != null)
+				SetFrozen(cat, cat.gameObject, frozen);
+		if (boss != null)
+			SetFrozen(boss, boss.gameObject, frozen);
+
+		frozenApplied = frozen;
+	}
+
+	static void SetFrozen(MonoBehaviour brain, GameObject go, bool frozen)
+	{
+		brain.enabled = !frozen;
+		var patrol = go.GetComponent<CatPatrol>();
+		if (patrol != null)
+			patrol.enabled = !frozen;
+		var agent = go.GetComponent<NavMeshAgent>();
+		if (agent != null && agent.isOnNavMesh)
+			agent.isStopped = frozen;
+		foreach (var animator in go.GetComponentsInChildren<Animator>())
+			animator.speed = frozen ? 0f : 1f;
+	}
+
+	// ================= ACTIONS =================
+	void GrabBigCheese()
+	{
+		if (inventory == null || inventory.HasBigCheese)
+			return;
+		inventory.CollectBigCheese();
+		if (bigCheese != null)
+			Destroy(bigCheese.gameObject);
+	}
+
+	void SpawnBossNow()
+	{
+		if (bossSpawner == null || player == null || FindAnyObjectByType<BossCatAI>() != null)
+			return;
+		boss = bossSpawner.Spawn(player);
+	}
+
+	void ForceWin()
+	{
+		if (inventory == null || exit == null)
+			return;
+		GrabBigCheese();
+		// Moving the CharacterController into the trigger fires ExtractionPoint.OnTriggerEnter.
+		TeleportPlayer(exit.transform.position);
+	}
+
+	// Moves the free camera if it's active (to look at the spot), otherwise the player.
+	void GoTo(Vector3 position)
+	{
+		if (freeCam != null)
+		{
+			Vector3 eye = position + new Vector3(0f, 5f, -5f);
+			freeCam.SetPose(eye, Quaternion.LookRotation(position - eye));
+			return;
+		}
+		TeleportPlayer(position);
+	}
+
+	void TeleportPlayer(Vector3 target)
+	{
+		if (player != null)
+			TeleportPlayerNear(player, target);
+	}
+
+	// Teleports the player to the closest spot near target where its capsule fits, standing
+	// on the floor and facing target. Teleporting straight onto an object (e.g. the Big Cheese,
+	// which has a solid collider) would start the CharacterController inside it and get it stuck.
+	public static void TeleportPlayerNear(PlayerController player, Vector3 target)
+	{
+		Vector3 position = FindStandPosition(player, target, out bool found);
+		if (!found)
+			Debug.LogWarning($"[Debug] No free spot found near {target}; teleporting onto it anyway.");
+
+		Vector3 look = target - position;
+		look.y = 0f;
+		Quaternion rotation = look.sqrMagnitude > 0.01f ? Quaternion.LookRotation(look) : player.transform.rotation;
+		player.Teleport(position, rotation);
+	}
+
+	static readonly float[] SearchRadii = { 0f, 0.8f, 1.3f, 1.9f, 2.6f, 3.5f, 4.5f };
+	const int SearchDirections = 12;
+
+	// Returns the player's transform position for the free spot closest to target.
+	static Vector3 FindStandPosition(PlayerController player, Vector3 target, out bool found)
+	{
+		var cc = player.GetComponent<CharacterController>();
+		float scale = player.transform.lossyScale.y;
+		float radius = cc != null ? cc.radius * scale : 0.3f;
+		float height = cc != null ? Mathf.Max(cc.height * scale, radius * 2f) : 1f;
+		Vector3 center = cc != null ? cc.center * scale : Vector3.up * height * 0.5f;
+		float skin = cc != null ? cc.skinWidth : 0.02f;
+		// Offset from the feet (bottom of the capsule) to the transform position.
+		Vector3 feetToPivot = -(center - Vector3.up * height * 0.5f);
+
+		int blockers = Physics.DefaultRaycastLayers & ~(1 << player.gameObject.layer);
+
+		foreach (float r in SearchRadii)
+		{
+			int directions = r == 0f ? 1 : SearchDirections;
+			for (int i = 0; i < directions; i++)
+			{
+				float angle = i * Mathf.PI * 2f / directions;
+				Vector3 candidate = target + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * r;
+
+				if (!TryFindFloor(candidate, player.transform, out Vector3 floor))
+					continue;
+
+				Vector3 pivot = floor + feetToPivot + Vector3.up * (skin + 0.05f);
+				Vector3 c = pivot + center;
+				float half = Mathf.Max(height * 0.5f - radius, 0f);
+				if (!Physics.CheckCapsule(c + Vector3.up * half, c - Vector3.up * half, radius * 0.95f,
+					blockers, QueryTriggerInteraction.Ignore))
+				{
+					found = true;
+					return pivot;
+				}
+			}
+		}
+
+		found = false;
+		return target + Vector3.up * 0.3f;
+	}
+
+	// Floor under (or near) point: the NavMesh first, then a raycast down.
+	static bool TryFindFloor(Vector3 point, Transform ignore, out Vector3 floor)
+	{
+		if (NavMesh.SamplePosition(point, out NavMeshHit navHit, 1.5f, NavMesh.AllAreas)
+			&& Mathf.Abs(navHit.position.y - point.y) < 2f)
+		{
+			floor = navHit.position;
+			return true;
+		}
+
+		var hits = Physics.RaycastAll(point + Vector3.up * 1.5f, Vector3.down, 4f,
+			Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+		float best = float.MaxValue;
+		floor = point;
+		foreach (var hit in hits)
+		{
+			if (hit.transform.IsChildOf(ignore) || hit.normal.y < 0.7f || hit.distance >= best)
+				continue;
+			best = hit.distance;
+			floor = hit.point;
+		}
+		return best < float.MaxValue;
+	}
+
+	static void LoadBuildScene(int buildIndex)
+	{
+		Time.timeScale = 1f;
+		SceneManager.LoadScene(buildIndex);
+	}
+
+	// ================= GUI =================
+	void EnsureStyles()
+	{
+		if (labelStyle != null)
+			return;
+
+		var bg = new Texture2D(1, 1);
+		bg.SetPixel(0, 0, new Color(0f, 0f, 0f, 0.65f));
+		bg.Apply();
+
+		labelStyle = new GUIStyle(GUI.skin.label)
+		{
+			alignment = TextAnchor.LowerCenter,
+			fontSize = 12,
+			richText = true,
+			padding = new RectOffset(4, 4, 2, 2),
+		};
+		labelStyle.normal.background = bg;
+		labelStyle.normal.textColor = Color.white;
+
+		headerStyle = new GUIStyle(GUI.skin.button) { alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Bold };
+		smallStyle = new GUIStyle(GUI.skin.label) { fontSize = 11, richText = true, wordWrap = true };
+
+		lineMaterial = new Material(Shader.Find("Hidden/Internal-Colored")) { hideFlags = HideFlags.HideAndDontSave };
+		lineMaterial.SetFloat("_ZTest", (float)UnityEngine.Rendering.CompareFunction.Always);
+		lineMaterial.SetFloat("_ZWrite", 0f);
+		lineMaterial.SetFloat("_Cull", 0f);
+	}
+
+	void OnGUI()
+	{
+		if (!panelOpen && !showWorld && freeCam == null)
+			return;
+
+		EnsureStyles();
+		GUI.depth = -1000;
+
+		// World overlay first, in raw screen pixels, so the panel draws on top of it.
+		GUI.matrix = Matrix4x4.identity;
+		if (showWorld)
+			DrawWorldOverlay();
+
+		guiScale = Mathf.Max(1f, Screen.height / 1080f);
+		GUI.matrix = Matrix4x4.Scale(new Vector3(guiScale, guiScale, 1f));
+
+		if (freeCam != null && !panelOpen)
+		{
+			GUI.Label(new Rect(10f, 10f, 700f, 22f),
+				$"FREE CAM  speed {freeCam.baseSpeed:0.#}   WASD/QE move | Shift fast | Alt slow | Scroll speed | T teleport player | F2 exit | F1 panel",
+				labelStyle);
+		}
+
+		if (panelOpen)
+		{
+			float maxHeight = Screen.height / guiScale - 24f;
+			windowRect.height = Mathf.Min(windowRect.height, maxHeight);
+			windowRect = GUILayout.Window(0x6D6F7573, windowRect, DrawWindow, "Debug  (F1 close)",
+				GUILayout.Width(windowRect.width), GUILayout.MaxHeight(maxHeight));
+		}
+	}
+
+	void DrawWindow(int id)
+	{
+		scroll = GUILayout.BeginScrollView(scroll);
+
+		DrawHeader();
+		if (Section("Status", ref foldStatus)) DrawStatus();
+		if (Section("Cheats", ref foldCheats)) DrawCheats();
+		if (Section("Game flow", ref foldFlow)) DrawFlow();
+		if (Section("Go to" + (freeCam != null ? " (moves free cam)" : " (moves player)"), ref foldTeleport)) DrawTeleport();
+		if (Section("Cats", ref foldCats)) DrawCats();
+		if (Section("Time", ref foldTime)) DrawTime();
+		if (Section("View", ref foldView)) DrawView();
+
+		GUILayout.EndScrollView();
+		GUI.DragWindow(new Rect(0f, 0f, 10000f, 20f));
+	}
+
+	bool Section(string title, ref bool open)
+	{
+		GUILayout.Space(4f);
+		if (GUILayout.Button((open ? "- " : "+ ") + title, headerStyle))
+			open = !open;
+		return open;
+	}
+
+	void DrawHeader()
+	{
+		Scene scene = SceneManager.GetActiveScene();
+		sb.Clear();
+		sb.Append($"<b>{scene.name}</b>   FPS {fpsSmoothed:0}   time x{Time.timeScale:0.##}");
+		GUILayout.Label(sb.ToString(), smallStyle);
+
+		if (levelGenerator != null)
+		{
+			GUILayout.BeginHorizontal();
+			GUILayout.Label($"Level seed: {levelGenerator.LastSeed}", smallStyle);
+			if (GUILayout.Button("Copy", GUILayout.Width(50f)))
+				GUIUtility.systemCopyBuffer = levelGenerator.LastSeed.ToString();
+			GUILayout.EndHorizontal();
+		}
+	}
+
+	void DrawStatus()
+	{
+		if (player == null)
+		{
+			GUILayout.Label("No player in this scene.", smallStyle);
+			return;
+		}
+
+		bool escaping = escape != null && escape.IsActive;
+		sb.Clear();
+		sb.AppendLine(escaping ? "Phase: <color=#ff6060><b>ESCAPE</b></color>" : "Phase: <b>Heist</b>");
+		if (lives != null)
+			sb.AppendLine($"Lives: {lives.CurrentLives}/{lives.MaxLives}" + (lives.IsGameOver ? "  <color=#ff6060>GAME OVER</color>" : "")
+				+ (DebugCheats.GodMode ? "  (god)" : ""));
+		if (inventory != null)
+			sb.AppendLine($"Small cheese: {inventory.smallCheeseCount}   Big Cheese: {(inventory.HasBigCheese ? "<color=#ffd040>YES</color>" : "no")}");
+		if (mask != null)
+			sb.Append($"Mask: {(mask.IsMasked ? "<color=#80c0ff>ON</color>" : "off")}");
+		if (maskMeter != null)
+			sb.Append($"  {maskMeter.GetMaskDurabilityNormalized() * 100f:0}%");
+		sb.AppendLine();
+		sb.AppendLine($"Stamina: {player.CurrentStamina:0}/{player.maxStamina:0}   {(player.IsFrozen ? "frozen (still)" : player.IsSprinting ? "sprinting" : "")}");
+		Vector3 p = player.transform.position;
+		sb.AppendLine($"Position: {p.x:0.0}, {p.y:0.0}, {p.z:0.0}");
+		if (scent != null && scent.IsActive)
+			sb.AppendLine($"Scent points: {scent.Points.Count}");
+		GUILayout.Label(sb.ToString().TrimEnd(), smallStyle);
+	}
+
+	void DrawCheats()
+	{
+		GUILayout.BeginHorizontal();
+		DebugCheats.GodMode = GUILayout.Toggle(DebugCheats.GodMode, "God mode");
+		DebugCheats.Invisible = GUILayout.Toggle(DebugCheats.Invisible, "Invisible to cats");
+		GUILayout.EndHorizontal();
+		GUILayout.BeginHorizontal();
+		DebugCheats.InfiniteMask = GUILayout.Toggle(DebugCheats.InfiniteMask, "Infinite mask");
+		DebugCheats.InfiniteStamina = GUILayout.Toggle(DebugCheats.InfiniteStamina, "Infinite stamina");
+		GUILayout.EndHorizontal();
+
+		GUILayout.BeginHorizontal();
+		GUI.enabled = lives != null;
+		if (GUILayout.Button("Life -")) lives.DebugSetLives(lives.CurrentLives - 1);
+		if (GUILayout.Button("Life +")) lives.DebugSetLives(lives.CurrentLives + 1);
+		if (GUILayout.Button("Full lives")) lives.DebugSetLives(lives.MaxLives);
+		GUI.enabled = maskMeter != null;
+		if (GUILayout.Button("Refill mask")) maskMeter.Refill();
+		GUI.enabled = true;
+		GUILayout.EndHorizontal();
+	}
+
+	void DrawFlow()
+	{
+		bool hasPlayer = player != null;
+
+		GUILayout.BeginHorizontal();
+		GUI.enabled = inventory != null;
+		if (GUILayout.Button("+ Small cheese")) inventory.AddSmallCheese();
+		GUI.enabled = inventory != null && !inventory.HasBigCheese;
+		if (GUILayout.Button("Grab Big Cheese (escape)")) GrabBigCheese();
+		GUILayout.EndHorizontal();
+
+		GUILayout.BeginHorizontal();
+		GUI.enabled = hasPlayer && bossSpawner != null && boss == null;
+		if (GUILayout.Button("Spawn boss now")) SpawnBossNow();
+		GUI.enabled = hasPlayer && spawnManager != null;
+		if (GUILayout.Button("Respawn player")) spawnManager.RespawnPlayer();
+		GUILayout.EndHorizontal();
+
+		GUILayout.BeginHorizontal();
+		GUI.enabled = inventory != null && exit != null;
+		if (GUILayout.Button("Win (go to exit)")) ForceWin();
+		GUI.enabled = lives != null && !lives.IsGameOver;
+		if (GUILayout.Button("Lose (game over)")) lives.TryCatchFatal();
+		GUI.enabled = true;
+		GUILayout.EndHorizontal();
+
+		GUILayout.BeginHorizontal();
+		if (GUILayout.Button("Reload scene"))
+		{
+			Time.timeScale = 1f;
+			PlayerLives.ReloadScene();
+		}
+		GUILayout.EndHorizontal();
+
+		int count = SceneManager.sceneCountInBuildSettings;
+		if (count > 0)
+		{
+			GUILayout.BeginHorizontal();
+			GUILayout.Label("Load:", GUILayout.Width(36f));
+			for (int i = 0; i < count; i++)
+			{
+				string name = System.IO.Path.GetFileNameWithoutExtension(SceneUtility.GetScenePathByBuildIndex(i));
+				if (GUILayout.Button(name))
+					LoadBuildScene(i);
+			}
+			GUILayout.EndHorizontal();
+		}
+	}
+
+	void DrawTeleport()
+	{
+		GUILayout.BeginHorizontal();
+		GUI.enabled = bigCheese != null;
+		if (GUILayout.Button("Big Cheese")) GoTo(bigCheese.transform.position);
+		GUI.enabled = exit != null;
+		if (GUILayout.Button("Exit")) GoTo(exit.transform.position);
+		GUI.enabled = boss != null;
+		if (GUILayout.Button("Boss")) GoTo(boss.transform.position);
+		GUI.enabled = player != null && freeCam != null;
+		if (GUILayout.Button("Player")) GoTo(player.transform.position);
+		GUI.enabled = true;
+		GUILayout.EndHorizontal();
+
+		if (cats.Count > 0)
+		{
+			GUILayout.BeginHorizontal();
+			GUILayout.Label("Cat:", GUILayout.Width(30f));
+			for (int i = 0; i < cats.Count && i < 8; i++)
+				if (cats[i] != null && GUILayout.Button((i + 1).ToString()))
+					GoTo(cats[i].transform.position);
+			GUILayout.EndHorizontal();
+		}
+	}
+
+	void DrawCats()
+	{
+		bool newFreeze = GUILayout.Toggle(freezeAI, "Freeze all cat AI");
+		if (newFreeze != freezeAI)
+		{
+			freezeAI = newFreeze;
+			ApplyFreeze();
+		}
+
+		// Regular cats summary
+		int idle = 0, confused = 0, chasing = 0, searching = 0, other = 0;
+		foreach (var cat in cats)
+		{
+			if (cat == null) continue;
+			switch (cat.State)
+			{
+				case RegularCatAI.RegularCatState.Idle: idle++; break;
+				case RegularCatAI.RegularCatState.Confused: confused++; break;
+				case RegularCatAI.RegularCatState.Chasing: chasing++; break;
+				case RegularCatAI.RegularCatState.Searching: searching++; break;
+				default: other++; break;
+			}
+		}
+		GUILayout.Label($"Regular cats: {cats.Count}  (idle {idle}, confused {confused}, chasing {chasing}, searching {searching}, other {other})", smallStyle);
+
+		GUILayout.BeginHorizontal();
+		GUI.enabled = cats.Count > 0;
+		if (GUILayout.Button("All chase"))
+			foreach (var cat in cats) if (cat != null) cat.DebugForceChase();
+		if (GUILayout.Button("Send away"))
+			foreach (var cat in cats) if (cat != null) cat.LeaveLevel(5f, 8f, 0.25f, PlayerSight.DefaultBlockers);
+		if (GUILayout.Button("Remove all"))
+		{
+			foreach (var cat in cats) if (cat != null) Destroy(cat.gameObject);
+			cats.Clear();
+		}
+		GUI.enabled = true;
+		GUILayout.EndHorizontal();
+
+		// Boss
+		if (boss == null)
+		{
+			GUILayout.Label("Boss: not spawned", smallStyle);
+			return;
+		}
+
+		float dist = player != null ? Vector3.Distance(boss.transform.position, player.transform.position) : 0f;
+		GUILayout.Label($"Boss: <b>{boss.State}</b>{(boss.IsStaring ? " (staring)" : "")}   suspicion {boss.Suspicion:0.0}/{boss.maxSuspicion:0.#}   dist {dist:0.0} m", smallStyle);
+
+		GUILayout.BeginHorizontal();
+		BossButton("Roar", BossCatAI.BossState.Roar);
+		BossButton("Chase", BossCatAI.BossState.Chase);
+		BossButton("Sniff", BossCatAI.BossState.Sniff);
+		GUILayout.EndHorizontal();
+		GUILayout.BeginHorizontal();
+		BossButton("Patrol", BossCatAI.BossState.Patrol);
+		BossButton("Track", BossCatAI.BossState.Track);
+		BossButton("Stop", BossCatAI.BossState.Stopped);
+		if (GUILayout.Button("Remove"))
+		{
+			Destroy(boss.gameObject);
+			boss = null;
+		}
+		GUILayout.EndHorizontal();
+	}
+
+	void BossButton(string label, BossCatAI.BossState state)
+	{
+		if (GUILayout.Button(label))
+			boss.DebugForceState(state);
+	}
+
+	void DrawTime()
+	{
+		GUILayout.BeginHorizontal();
+		foreach (float scale in TimeScales)
+		{
+			bool current = Mathf.Approximately(Time.timeScale, scale);
+			string label = scale == 0f ? "Pause" : $"x{scale:0.##}";
+			if (GUILayout.Toggle(current, label, GUI.skin.button) && !current)
+				Time.timeScale = scale;
+		}
+		GUILayout.EndHorizontal();
+	}
+
+	void DrawView()
+	{
+		GUILayout.BeginHorizontal();
+		if (GUILayout.Button(freeCam != null ? "Exit free cam (F2)" : "Free cam (F2)"))
+			ToggleFreeCam();
+		showWorld = GUILayout.Toggle(showWorld, "World overlay (F3)", GUI.skin.button);
+		GUILayout.EndHorizontal();
+
+		GUILayout.BeginHorizontal();
+		showLabels = GUILayout.Toggle(showLabels, "Labels");
+		showVision = GUILayout.Toggle(showVision, "Vision");
+		showPaths = GUILayout.Toggle(showPaths, "Paths");
+		showScent = GUILayout.Toggle(showScent, "Scent");
+		showMarkers = GUILayout.Toggle(showMarkers, "Objects");
+		GUILayout.EndHorizontal();
+
+		GUILayout.Label("Free cam: WASD/QE move, Shift fast, Alt slow, scroll = speed, " +
+			"hold right mouse to look while this panel is open, T teleports the player to where you look.", smallStyle);
+	}
+
+	// ================= WORLD OVERLAY =================
+	struct Label
+	{
+		public Vector3 world;
+		public string text;
+	}
+
+	readonly List<Label> labels = new List<Label>();
+	Camera drawCam;
+
+	void DrawWorldOverlay()
+	{
+		drawCam = Camera.main;
+		if (drawCam == null)
+			return;
+
+		labels.Clear();
+
+		if (Event.current.type == EventType.Repaint)
+		{
+			lineMaterial.SetPass(0);
+			GL.PushMatrix();
+			GL.LoadPixelMatrix();
+			GL.Begin(GL.LINES);
+
+			foreach (var cat in cats)
+				if (cat != null)
+					DrawCat(cat.transform, cat.vision, cat.GetComponent<NavMeshAgent>(), RegularCatColor(cat.State),
+						$"{cat.State}  {cat.currentStrikes}/{cat.maxStrikes}");
+
+			if (boss != null)
+				DrawCat(boss.transform, boss.vision, boss.GetComponent<NavMeshAgent>(), BossColor(boss.State),
+					$"<b>BOSS</b> {boss.State}" + (boss.Suspicion > 0f ? $"  ?{boss.Suspicion:0.0}" : ""));
+
+			if (showScent && scent != null)
+				DrawScent();
+
+			if (showMarkers)
+			{
+				if (bigCheese != null) DrawMarker(bigCheese.transform.position, new Color(1f, 0.85f, 0.1f), "Big Cheese");
+				if (exit != null) DrawMarker(exit.transform.position, new Color(0.2f, 1f, 0.3f), "Exit");
+				if (player != null && freeCam != null) DrawMarker(player.transform.position, new Color(0.3f, 0.8f, 1f), "Player");
+			}
+
+			GL.End();
+			GL.PopMatrix();
+		}
+
+		// Labels can only be drawn in OnGUI's label pass, so gather them above and draw them here.
+		// (They are only collected on Repaint, which is also the only event where they're visible.)
+		if (showLabels)
+		{
+			foreach (var label in labels)
+			{
+				Vector3 sp = drawCam.WorldToScreenPoint(label.world);
+				if (sp.z <= 0f)
+					continue;
+				var content = new GUIContent(label.text);
+				Vector2 size = labelStyle.CalcSize(content);
+				GUI.Label(new Rect(sp.x - size.x * 0.5f, Screen.height - sp.y - size.y, size.x, size.y), content, labelStyle);
+			}
+		}
+	}
+
+	void DrawCat(Transform cat, VisionSensor vision, NavMeshAgent agent, Color color, string text)
+	{
+		if (showVision && vision != null)
+		{
+			Vector3 origin = vision.transform.position;
+			float yaw = vision.transform.eulerAngles.y;
+			float half = vision.viewAngle * 0.5f;
+			const int segments = 20;
+
+			Vector3 prev = origin + DirFromYaw(yaw - half) * vision.viewRadius;
+			Line(origin, prev, color);
+			for (int i = 1; i <= segments; i++)
+			{
+				float a = yaw - half + vision.viewAngle * i / segments;
+				Vector3 next = origin + DirFromYaw(a) * vision.viewRadius;
+				Line(prev, next, color);
+				prev = next;
+			}
+			Line(origin, prev, color);
+
+			if (vision.CurrentTarget != null)
+				Line(origin, vision.CurrentTarget.position, Color.red);
+		}
+
+		if (showPaths && agent != null && agent.isOnNavMesh && agent.hasPath)
+		{
+			Vector3[] corners = agent.path.corners;
+			Color pathColor = new Color(0.3f, 0.9f, 1f, 0.9f);
+			for (int i = 1; i < corners.Length; i++)
+				Line(corners[i - 1] + Vector3.up * 0.05f, corners[i] + Vector3.up * 0.05f, pathColor);
+		}
+
+		labels.Add(new Label { world = cat.position + Vector3.up * 1.6f, text = text });
+	}
+
+	void DrawScent()
+	{
+		var points = scent.Points;
+		float lifetime = Mathf.Max(scent.Lifetime, 0.01f);
+		Vector3 prev = Vector3.zero;
+		for (int i = 0; i < points.Count; i++)
+		{
+			float freshness = 1f - Mathf.Clamp01((Time.time - points[i].time) / lifetime);
+			var c = new Color(1f, 0.55f, 0.1f, 0.25f + 0.75f * freshness);
+			Vector3 p = points[i].position + Vector3.up * 0.05f;
+			Line(p + Vector3.left * 0.15f, p + Vector3.right * 0.15f, c);
+			Line(p + Vector3.back * 0.15f, p + Vector3.forward * 0.15f, c);
+			if (i > 0)
+				Line(prev, p, c);
+			prev = p;
+		}
+		if (points.Count > 0 && scent.IsActive)
+			Line(prev, scent.Head + Vector3.up * 0.05f, new Color(1f, 0.55f, 0.1f, 1f));
+	}
+
+	void DrawMarker(Vector3 position, Color color, string text)
+	{
+		Line(position, position + Vector3.up * 3f, color);
+		Line(position + Vector3.left * 0.5f, position + Vector3.right * 0.5f, color);
+		Line(position + Vector3.back * 0.5f, position + Vector3.forward * 0.5f, color);
+		labels.Add(new Label { world = position + Vector3.up * 3.2f, text = text });
+	}
+
+	// Draws a world-space line in screen space, clipped against the camera's near plane.
+	void Line(Vector3 a, Vector3 b, Color color)
+	{
+		Transform ct = drawCam.transform;
+		float near = drawCam.nearClipPlane + 0.01f;
+		float da = Vector3.Dot(a - ct.position, ct.forward);
+		float db = Vector3.Dot(b - ct.position, ct.forward);
+		if (da < near && db < near)
+			return;
+		if (da < near)
+			a = Vector3.Lerp(a, b, (near - da) / (db - da));
+		else if (db < near)
+			b = Vector3.Lerp(b, a, (near - db) / (da - db));
+
+		Vector3 sa = drawCam.WorldToScreenPoint(a);
+		Vector3 sbp = drawCam.WorldToScreenPoint(b);
+		GL.Color(color);
+		GL.Vertex3(sa.x, sa.y, 0f);
+		GL.Vertex3(sbp.x, sbp.y, 0f);
+	}
+
+	static Vector3 DirFromYaw(float yawDegrees)
+	{
+		float rad = yawDegrees * Mathf.Deg2Rad;
+		return new Vector3(Mathf.Sin(rad), 0f, Mathf.Cos(rad));
+	}
+
+	static Color RegularCatColor(RegularCatAI.RegularCatState state)
+	{
+		switch (state)
+		{
+			case RegularCatAI.RegularCatState.Idle: return new Color(0.4f, 1f, 0.4f, 0.8f);
+			case RegularCatAI.RegularCatState.Confused: return new Color(1f, 0.9f, 0.2f, 0.9f);
+			case RegularCatAI.RegularCatState.Chasing:
+			case RegularCatAI.RegularCatState.Catching: return new Color(1f, 0.2f, 0.2f, 1f);
+			case RegularCatAI.RegularCatState.Searching: return new Color(1f, 0.55f, 0.1f, 0.9f);
+			default: return new Color(0.7f, 0.7f, 0.7f, 0.6f);
+		}
+	}
+
+	static Color BossColor(BossCatAI.BossState state)
+	{
+		switch (state)
+		{
+			case BossCatAI.BossState.Roar:
+			case BossCatAI.BossState.Chase:
+			case BossCatAI.BossState.Catch: return new Color(1f, 0.1f, 0.4f, 1f);
+			case BossCatAI.BossState.Sniff:
+			case BossCatAI.BossState.Track: return new Color(0.9f, 0.4f, 1f, 1f);
+			case BossCatAI.BossState.Patrol: return new Color(0.6f, 0.6f, 1f, 0.9f);
+			default: return new Color(0.7f, 0.7f, 0.7f, 0.6f);
+		}
+	}
+}

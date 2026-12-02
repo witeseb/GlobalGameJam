@@ -5,6 +5,7 @@ using UnityEngine;
 //   Idle (patrol) --seen--> Confused (strikes) / Chasing
 //   Chasing --lost sight--> Searching --nothing found--> Idle
 //   Chasing --reached player--> Catching (player loses a life) --> Idle
+//   Any --escape phase starts--> Fleeing (runs from the player, removed once out of sight)
 public class RegularCatAI : MonoBehaviour
 {
     public enum RegularCatState
@@ -13,7 +14,8 @@ public class RegularCatAI : MonoBehaviour
         Confused,
         Chasing,
         Searching,
-        Catching
+        Catching,
+        Fleeing
     }
 
     [Header("Detection")]
@@ -96,6 +98,13 @@ public class RegularCatAI : MonoBehaviour
     private float catchTimer;
     private float lungeTimer;
 
+    // Flee (escape phase)
+    private float fleeSpeed;
+    private float fleeTimer;
+    private float fleeUnseenTimer;
+    private float fleeUnseenDespawnDelay;
+    private LayerMask fleeSightBlockers;
+
     void Start()
     {
         playerController = FindAnyObjectByType<PlayerController>();
@@ -146,6 +155,10 @@ public class RegularCatAI : MonoBehaviour
 
             case RegularCatState.Catching:
                 HandleCatching();
+                break;
+
+            case RegularCatState.Fleeing:
+                HandleFleeing();
                 break;
         }
 
@@ -209,6 +222,13 @@ public class RegularCatAI : MonoBehaviour
         confusedTimer -= Time.deltaTime;
         if (confusedTimer <= 0f)
             EnterIdle();
+    }
+
+    // Debug overlay: make this cat chase the player right now.
+    public void DebugForceChase()
+    {
+        if (player != null && state != RegularCatState.Fleeing && state != RegularCatState.Catching)
+            TriggerChase();
     }
 
     // ================= CHASE =================
@@ -405,6 +425,85 @@ public class RegularCatAI : MonoBehaviour
         EnterIdle();
     }
 
+    // ================= LEAVE (escape phase) =================
+    // The boss is coming. Cats the player can see run away (in fear of the boss) and are removed
+    // once out of sight; cats the player can't see are removed right away.
+    public void LeaveLevel(float speed, float maxFleeTime, float unseenDespawnDelay, LayerMask sightBlockers)
+    {
+        fleeSightBlockers = sightBlockers;
+
+        if (!IsVisibleToPlayer())
+        {
+            Destroy(gameObject);
+            return;
+        }
+
+        state = RegularCatState.Fleeing;
+        fleeSpeed = speed;
+        fleeTimer = maxFleeTime;
+        fleeUnseenTimer = 0f;
+        fleeUnseenDespawnDelay = unseenDespawnDelay;
+
+        patrol.StopPatrol();
+        SetIcons(question: false, chase: false);
+        PickFleeDestination();
+    }
+
+    void HandleFleeing()
+    {
+        fleeTimer -= Time.deltaTime;
+        fleeUnseenTimer = IsVisibleToPlayer() ? 0f : fleeUnseenTimer + Time.deltaTime;
+
+        // Gone once out of sight (or as a fail-safe if the player keeps watching it).
+        if (fleeUnseenTimer >= fleeUnseenDespawnDelay || fleeTimer <= 0f)
+        {
+            Destroy(gameObject);
+            return;
+        }
+
+        if (patrol.HasArrived)
+            PickFleeDestination();
+    }
+
+    // Runs to a waypoint far from the player but not across the map, else straight away from the player.
+    void PickFleeDestination()
+    {
+        var network = FindAnyObjectByType<PatrolNetwork>();
+        if (network != null)
+        {
+            PatrolWaypoint best = null;
+            float bestScore = float.MinValue;
+            float currentDistance = Vector3.Distance(transform.position, player.position);
+
+            foreach (var waypoint in network.Waypoints)
+            {
+                Vector3 p = waypoint.transform.position;
+                float fromPlayer = Vector3.Distance(p, player.position);
+                if (fromPlayer <= currentDistance + 1f)
+                    continue;
+
+                float score = fromPlayer - 0.5f * Vector3.Distance(p, transform.position);
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = waypoint;
+                }
+            }
+
+            if (best != null && patrol.MoveTo(best.transform.position, fleeSpeed))
+                return;
+        }
+
+        Vector3 away = Flat(transform.position - player.position).normalized;
+        patrol.MoveTo(transform.position + away * 8f, fleeSpeed);
+    }
+
+    bool IsVisibleToPlayer()
+    {
+        Camera cam = playerController != null ? playerController.playerCamera : null;
+        return cam != null && PlayerSight.CanSeeObject(cam, transform, fleeSightBlockers);
+    }
+
     // ================= IDLE / EVENTS =================
     void EnterIdle()
     {
@@ -424,6 +523,9 @@ public class RegularCatAI : MonoBehaviour
 
     void HandleGameOver()
     {
+        if (state == RegularCatState.Fleeing)
+            return;
+
         patrol.StopPatrol();
         SetIcons(question: false, chase: false);
         enabled = false;

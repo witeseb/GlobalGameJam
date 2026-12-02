@@ -50,6 +50,9 @@ public class MaskMeterController : MonoBehaviour
 
         currentMaskDurability = Mathf.Clamp(currentMaskDurability, 0f, maxMaskDurability);
 
+        if (DebugCheats.InfiniteMask)
+            currentMaskDurability = maxMaskDurability;
+
         if (currentMaskDurability <= 0f)
         {
             playerMask.RemoveMask();
@@ -62,6 +65,12 @@ public class MaskMeterController : MonoBehaviour
         {
             heatBarFill.fillAmount = currentMaskDurability / maxMaskDurability;
         }
+    }
+
+    public void Refill()
+    {
+        currentMaskDurability = maxMaskDurability;
+        UpdateMaskBar();
     }
 
     public float GetMaskDurabilityNormalized()

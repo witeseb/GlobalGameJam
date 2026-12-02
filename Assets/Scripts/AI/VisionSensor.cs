@@ -18,6 +18,12 @@ public class VisionSensor : MonoBehaviour
 
 	public bool CanSeeTarget()
 	{
+		if (DebugCheats.Invisible)
+		{
+			CurrentTarget = null;
+			return false;
+		}
+
 		Collider[] targets = Physics.OverlapSphere(
 			transform.position,
 			viewRadius,

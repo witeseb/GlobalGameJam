@@ -8,16 +8,20 @@ public class PlayerMask : MonoBehaviour
 	public GameObject unmaskedModel;
 	public GameObject maskedModel;
 
+	[Header("Debug")]
+	[Tooltip("Log every mask change to the console.")]
+	[SerializeField] private bool logMaskChanges = false;
+
 	public void ToggleMask()
 	{
-        SetMaskActive(!IsMasked); ;
+		SetMaskActive(!IsMasked);
 	}
 
 	private void SetMask(bool value)
 	{
 		IsMasked = value;
-		Debug.Log($"Mask state: {value}");
-		Debug.Log($"ToggleMask called by {gameObject.name}");
+		if (logMaskChanges)
+			Debug.Log($"[PlayerMask] {gameObject.name} mask {(value ? "ON" : "OFF")}", this);
 
 		unmaskedModel.SetActive(!IsMasked);
 		maskedModel.SetActive(IsMasked);

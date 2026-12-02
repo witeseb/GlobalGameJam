@@ -333,6 +333,7 @@ GameObject:
   - component: {fileID: 172552130716135188}
   - component: {fileID: 8363717758988269559}
   - component: {fileID: 7054645587995407087}
+  - component: {fileID: 5400878946215802775}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -404,9 +405,18 @@ MonoBehaviour:
   bobSmoothness: 8
   bobBlendSpeed: 6
   bobSmoothTime: 0.06
+  reactionStiffness: 120
+  reactionDamping: 14
+  jumpPitchKick: 2.5
+  jumpFovKick: 1.5
+  airPitchPerSpeed: 0.25
+  maxAirPitch: 2
   landingDipAmount: 0.1
+  landingPitchKick: 4
+  landingFovKick: 2.5
   landingDipMaxFallSpeed: 8
-  landingRecoverSpeed: 10
+  landingMinFallSpeed: 3
+  bigCheeseLandingMultiplier: 1.3
 --- !u!114 &6047816361531422507
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -421,6 +431,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerMask
   unmaskedModel: {fileID: 5893248707530601312}
   maskedModel: {fileID: 6731195023618701087}
+  logMaskChanges: 0
 --- !u!143 &4101451869192481255
 CharacterController:
   m_ObjectHideFlags: 0
@@ -492,6 +503,22 @@ MonoBehaviour:
   invulnerableTime: 2
   respawnAfterCatch: 1
   reloadSceneDelay: 3
+--- !u!114 &5400878946215802775
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6617423677955213050}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a4812901460504941a32c0f3e8184bbd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ScentTrail
+  dropDistance: 1
+  lifetime: 25
+  maxPoints: 512
+  drawGizmos: 1
 --- !u!1 &6731195023618701087
 GameObject:
   m_ObjectHideFlags: 0

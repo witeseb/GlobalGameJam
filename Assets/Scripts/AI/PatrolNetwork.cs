@@ -63,7 +63,7 @@ public class PatrolNetwork : MonoBehaviour
 		return territory;
 	}
 
-	private static float PathLength(NavMeshPath path)
+	public static float PathLength(NavMeshPath path)
 	{
 		float length = 0f;
 		var corners = path.corners;

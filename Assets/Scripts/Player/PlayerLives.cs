@@ -20,7 +20,7 @@ public class PlayerLives : MonoBehaviour
 	public int MaxLives => maxLives;
 	public int CurrentLives { get; private set; }
 	public bool IsGameOver { get; private set; }
-	public bool CanBeCaught => !IsGameOver && !isBeingCaught && Time.time >= invulnerableUntil;
+	public bool CanBeCaught => !DebugCheats.GodMode && !IsGameOver && !isBeingCaught && Time.time >= invulnerableUntil;
 
 	// (currentLives, maxLives)
 	public event Action<int, int> OnLivesChanged;
@@ -42,6 +42,25 @@ public class PlayerLives : MonoBehaviour
 	{
 		spawnManager = FindAnyObjectByType<PlayerSpawnManager>();
 		OnLivesChanged?.Invoke(CurrentLives, maxLives);
+	}
+
+	// Called by the boss: lives don't apply to it, so the run ends immediately.
+	// Returns false if the game is already over.
+	public bool TryCatchFatal()
+	{
+		if (IsGameOver)
+			return false;
+
+		StopAllCoroutines();
+		isBeingCaught = true;
+		Debug.Log("[PlayerLives] Caught by the boss!");
+
+		if (controller != null)
+			controller.SetControlEnabled(false);
+
+		OnCaught?.Invoke();
+		StartCoroutine(GameOverRoutine());
+		return true;
 	}
 
 	// Called by a cat that reached the player. Returns false if the catch doesn't count
@@ -70,16 +89,7 @@ public class PlayerLives : MonoBehaviour
 
 		if (CurrentLives <= 0)
 		{
-			IsGameOver = true;
-			Debug.Log("[PlayerLives] GAME OVER");
-			OnGameOver?.Invoke();
-
-			// TODO: replace with a game over screen.
-			if (reloadSceneDelay >= 0f)
-			{
-				yield return new WaitForSeconds(reloadSceneDelay);
-				ReloadScene();
-			}
+			yield return GameOverRoutine();
 			yield break;
 		}
 
@@ -95,7 +105,28 @@ public class PlayerLives : MonoBehaviour
 		isBeingCaught = false;
 	}
 
-	private static void ReloadScene()
+	private IEnumerator GameOverRoutine()
+	{
+		IsGameOver = true;
+		Debug.Log("[PlayerLives] GAME OVER");
+		OnGameOver?.Invoke();
+
+		// TODO: replace with a game over screen.
+		if (reloadSceneDelay >= 0f)
+		{
+			yield return new WaitForSeconds(reloadSceneDelay);
+			ReloadScene();
+		}
+	}
+
+	// Debug overlay: set the life count directly (doesn't respawn or end the game).
+	public void DebugSetLives(int lives)
+	{
+		CurrentLives = Mathf.Clamp(lives, 0, maxLives);
+		OnLivesChanged?.Invoke(CurrentLives, maxLives);
+	}
+
+	public static void ReloadScene()
 	{
 		Scene scene = SceneManager.GetActiveScene();
 		if (scene.buildIndex >= 0)

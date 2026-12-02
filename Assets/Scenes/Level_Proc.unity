@@ -225,52 +225,57 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f82ee6625f9586f469084d22fe7d4286, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LevelGenerator
+  seed: 0
+  generateOnAwake: 1
   gridWidth: 30
   gridHeight: 30
   cellSize: 2.5
-  ceilingHeight: 2.5
-  wallOutset: 0.1
-  roomCount: 10
-  minRoomSize: {x: 2, y: 2}
-  maxRoomSize: {x: 6, y: 5}
-  roomSpacing: 2
-  maxPlacementAttempts: 500
-  extraConnectionChance: 0.25
-  turnCost: 5
-  hallwayReuseCost: 0.5
-  roomAdjacentPenalty: 1.5
-  parallelHallwayPenalty: 1
-  seed: 0
-  generateOnAwake: 1
-  floorPrefab: {fileID: 4523871796110385506, guid: d072fc79e2045934b8387a7c92cfb51b, type: 3}
-  roofPrefab: {fileID: 4990958436779185024, guid: 6a6836628f0075241a66a32a1f75a52a, type: 3}
-  wallPrefab: {fileID: 8982465975787116999, guid: beaea92225b0cb14197c7bff388ac181, type: 3}
-  columnPrefab: {fileID: 4387134382938415886, guid: a98d42f79ff36844ca4695562b96ff45, type: 3}
-  hallStraight: {fileID: 5609162557243797351, guid: c6d7c61fb298a6e4b8eaae4ac8fa57cf, type: 3}
-  hallCorner: {fileID: 6260834055372559403, guid: 14c32b9280cc6b74f87b6e7c7c2d6101, type: 3}
-  hallT: {fileID: 1889441584119577588, guid: 056e9b384dc07ff49a4c58c313197352, type: 3}
-  hallCross: {fileID: 3720460667190498240, guid: e16e403634b8f5c48bed6c320fe74e86, type: 3}
-  hallDeadEnd: {fileID: 2723884773267583010, guid: a83e864d7dcbe944abbf817d6d172620, type: 3}
-  ceilingLightPrefab: {fileID: 334063477139332346, guid: 6a076e0bcbc6d844382506f4a1a75217, type: 3}
-  lightSpacing: 4
-  hallwayLightSpacing: 6
-  playerSpawnContainer: {fileID: 763197801}
-  exitPointContainer: {fileID: 1785148246}
-  bigCheeseContainer: {fileID: 421457963}
-  smallCheeseContainer: {fileID: 328431515}
-  smallCheesePoints: 10
-  playerSpawnHeight: 1
-  exitHeight: 0.6
-  cheeseHeight: 0
+  layoutSettings:
+    roomCount: 10
+    minRoomSize: {x: 2, y: 2}
+    maxRoomSize: {x: 6, y: 5}
+    roomSpacing: 2
+    maxPlacementAttempts: 500
+    extraConnectionChance: 0.25
+    turnCost: 0
+    hallwayReuseCost: 0.5
+    roomAdjacentPenalty: 1.5
+    parallelHallwayPenalty: 1
+  geometrySettings:
+    ceilingHeight: 2.5
+    wallOutset: 0.1
+    floorPrefab: {fileID: 4523871796110385506, guid: d072fc79e2045934b8387a7c92cfb51b, type: 3}
+    roofPrefab: {fileID: 4990958436779185024, guid: 6a6836628f0075241a66a32a1f75a52a, type: 3}
+    wallPrefab: {fileID: 8982465975787116999, guid: beaea92225b0cb14197c7bff388ac181, type: 3}
+    columnPrefab: {fileID: 4387134382938415886, guid: a98d42f79ff36844ca4695562b96ff45, type: 3}
+    hallStraight: {fileID: 5609162557243797351, guid: c6d7c61fb298a6e4b8eaae4ac8fa57cf, type: 3}
+    hallCorner: {fileID: 6260834055372559403, guid: 14c32b9280cc6b74f87b6e7c7c2d6101, type: 3}
+    hallT: {fileID: 1889441584119577588, guid: 056e9b384dc07ff49a4c58c313197352, type: 3}
+    hallCross: {fileID: 3720460667190498240, guid: e16e403634b8f5c48bed6c320fe74e86, type: 3}
+    hallDeadEnd: {fileID: 2723884773267583010, guid: a83e864d7dcbe944abbf817d6d172620, type: 3}
+    ceilingLightPrefab: {fileID: 334063477139332346, guid: 6a076e0bcbc6d844382506f4a1a75217, type: 3}
+    lightSpacing: 4
+    hallwayLightSpacing: 6
+  populationSettings:
+    playerSpawnContainer: {fileID: 763197801}
+    exitPointContainer: {fileID: 1785148246}
+    bigCheeseContainer: {fileID: 421457963}
+    smallCheeseContainer: {fileID: 328431515}
+    smallCheesePoints: 10
+    playerSpawnHeight: 1
+    exitHeight: 0.5
+    exitWallInset: 0.05
+    exitClearDepth: 1
+    cheeseHeight: 0
+    patrolNetwork: {fileID: 823655994}
+    catSpawnContainer: {fileID: 563379606}
+    roomsPerCat: 3
+    minCats: 1
+    maxCats: 5
+    minCatSpawnDistance: 8
+    extraRoomWaypoints: 2
   furnisher: {fileID: 35777350}
   navMeshSurface: {fileID: 35777349}
-  patrolNetwork: {fileID: 823655994}
-  catSpawnContainer: {fileID: 563379606}
-  roomsPerCat: 3
-  minCats: 1
-  maxCats: 5
-  minCatSpawnDistance: 8
-  extraRoomWaypoints: 2
 --- !u!4 &35777348
 Transform:
   m_ObjectHideFlags: 0
@@ -354,108 +359,109 @@ MonoBehaviour:
   islandPrefab: {fileID: 2751086461307382327, guid: 9b355bca844638c4ebbb5a0eed30f6bd, type: 3}
   minCellsForIsland: 4
   islandChance: 0.4
-  ingredients:
-  - prefab: {fileID: 6312820908251551705, guid: ea13dacd64909c04496659ff0fa66abb, type: 3}
-    onTableWeight: 4
-    underIslandWeight: 2
-    maxStack: 3
-    stackStep: 1.05
-    maxCluster: 1
-    isCrate: 0
-  - prefab: {fileID: 8530749097111283332, guid: 476e927b85e7e154d9e8fdb641ba7ff9, type: 3}
-    onTableWeight: 4
-    underIslandWeight: 2
-    maxStack: 1
-    stackStep: 1
-    maxCluster: 1
-    isCrate: 0
-  - prefab: {fileID: 4506344623288827839, guid: e152660ef0e22884e803786dca1a2eec, type: 3}
-    onTableWeight: 3
-    underIslandWeight: 1
-    maxStack: 1
-    stackStep: 1
-    maxCluster: 1
-    isCrate: 1
-  - prefab: {fileID: 5181586494084738423, guid: 3c44847b123ef714bb6e9387dc1feca1, type: 3}
-    onTableWeight: 5
-    underIslandWeight: 1
-    maxStack: 1
-    stackStep: 1
-    maxCluster: 1
-    isCrate: 0
-  - prefab: {fileID: 932574460419735561, guid: 1a12532980bb9044c9f5ed360ca5df18, type: 3}
-    onTableWeight: 7
-    underIslandWeight: 2
-    maxStack: 1
-    stackStep: 1
-    maxCluster: 1
-    isCrate: 0
-  - prefab: {fileID: 1857326889125797589, guid: 0bc587d823ef0fb42a134ec57bc30173, type: 3}
-    onTableWeight: 1
-    underIslandWeight: 0
-    maxStack: 1
-    stackStep: 1
-    maxCluster: 1
-    isCrate: 0
-  - prefab: {fileID: 8274965923317562117, guid: 8585d96d604a7604cbfaba970fdc0f74, type: 3}
-    onTableWeight: 4
-    underIslandWeight: 0
-    maxStack: 1
-    stackStep: 1
-    maxCluster: 1
-    isCrate: 0
-  - prefab: {fileID: 3172405430359849902, guid: 9637f635dc81fc34fb2860cc715554e3, type: 3}
-    onTableWeight: 6
-    underIslandWeight: 4
-    maxStack: 1
-    stackStep: 1
-    maxCluster: 1
-    isCrate: 0
-  - prefab: {fileID: 1025168390038366510, guid: 85785ba19336c5b4fa61814c3a93b637, type: 3}
-    onTableWeight: 5
-    underIslandWeight: 4
-    maxStack: 1
-    stackStep: 1
-    maxCluster: 1
-    isCrate: 1
-  - prefab: {fileID: 1206560091998709972, guid: f9944a8ad527f52438b89a1d0713e576, type: 3}
-    onTableWeight: 4
-    underIslandWeight: 4
-    maxStack: 4
-    stackStep: 0.55
-    maxCluster: 1
-    isCrate: 0
-  - prefab: {fileID: 1539522576252791139, guid: bab0139021530ca4a9607c4855165fc8, type: 3}
-    onTableWeight: 5
-    underIslandWeight: 1
-    maxStack: 1
-    stackStep: 1
-    maxCluster: 1
-    isCrate: 0
-  - prefab: {fileID: 4123661774461542333, guid: 028e55e0a96bff6488510d62ef417171, type: 3}
-    onTableWeight: 1
-    underIslandWeight: 0
-    maxStack: 1
-    stackStep: 1
-    maxCluster: 1
-    isCrate: 0
-  - prefab: {fileID: 8257074977719715658, guid: 4a04bac389bc9814aa4c3da50565c836, type: 3}
-    onTableWeight: 11
-    underIslandWeight: 0
-    maxStack: 1
-    stackStep: 1
-    maxCluster: 3
-    isCrate: 0
-  crateFillers:
-  - {fileID: 4123661774461542333, guid: 028e55e0a96bff6488510d62ef417171, type: 3}
-  - {fileID: 1857326889125797589, guid: 0bc587d823ef0fb42a134ec57bc30173, type: 3}
-  crateFillChance: 0.6
-  ingredientsOnTable: {x: 5, y: 10}
-  ingredientsOnCornerCounter: {x: 6, y: 12}
-  ingredientsOnIsland: {x: 0, y: 2}
-  ingredientsUnderIsland: {x: 10, y: 16}
-  tableEdgeMargin: 0.3
-  ingredientGap: 0.04
+  ingredientSettings:
+    ingredients:
+    - prefab: {fileID: 6312820908251551705, guid: ea13dacd64909c04496659ff0fa66abb, type: 3}
+      onTableWeight: 4
+      underIslandWeight: 2
+      maxStack: 3
+      stackStep: 1.05
+      maxCluster: 1
+      isCrate: 0
+    - prefab: {fileID: 8530749097111283332, guid: 476e927b85e7e154d9e8fdb641ba7ff9, type: 3}
+      onTableWeight: 4
+      underIslandWeight: 2
+      maxStack: 1
+      stackStep: 1
+      maxCluster: 1
+      isCrate: 0
+    - prefab: {fileID: 4506344623288827839, guid: e152660ef0e22884e803786dca1a2eec, type: 3}
+      onTableWeight: 3
+      underIslandWeight: 1
+      maxStack: 1
+      stackStep: 1
+      maxCluster: 1
+      isCrate: 1
+    - prefab: {fileID: 5181586494084738423, guid: 3c44847b123ef714bb6e9387dc1feca1, type: 3}
+      onTableWeight: 5
+      underIslandWeight: 1
+      maxStack: 1
+      stackStep: 1
+      maxCluster: 1
+      isCrate: 0
+    - prefab: {fileID: 932574460419735561, guid: 1a12532980bb9044c9f5ed360ca5df18, type: 3}
+      onTableWeight: 7
+      underIslandWeight: 2
+      maxStack: 1
+      stackStep: 1
+      maxCluster: 1
+      isCrate: 0
+    - prefab: {fileID: 1857326889125797589, guid: 0bc587d823ef0fb42a134ec57bc30173, type: 3}
+      onTableWeight: 1
+      underIslandWeight: 0
+      maxStack: 1
+      stackStep: 1
+      maxCluster: 1
+      isCrate: 0
+    - prefab: {fileID: 8274965923317562117, guid: 8585d96d604a7604cbfaba970fdc0f74, type: 3}
+      onTableWeight: 4
+      underIslandWeight: 0
+      maxStack: 1
+      stackStep: 1
+      maxCluster: 1
+      isCrate: 0
+    - prefab: {fileID: 3172405430359849902, guid: 9637f635dc81fc34fb2860cc715554e3, type: 3}
+      onTableWeight: 6
+      underIslandWeight: 4
+      maxStack: 1
+      stackStep: 1
+      maxCluster: 1
+      isCrate: 0
+    - prefab: {fileID: 1025168390038366510, guid: 85785ba19336c5b4fa61814c3a93b637, type: 3}
+      onTableWeight: 5
+      underIslandWeight: 4
+      maxStack: 1
+      stackStep: 1
+      maxCluster: 1
+      isCrate: 1
+    - prefab: {fileID: 1206560091998709972, guid: f9944a8ad527f52438b89a1d0713e576, type: 3}
+      onTableWeight: 4
+      underIslandWeight: 4
+      maxStack: 4
+      stackStep: 0.55
+      maxCluster: 1
+      isCrate: 0
+    - prefab: {fileID: 1539522576252791139, guid: bab0139021530ca4a9607c4855165fc8, type: 3}
+      onTableWeight: 5
+      underIslandWeight: 1
+      maxStack: 1
+      stackStep: 1
+      maxCluster: 1
+      isCrate: 0
+    - prefab: {fileID: 4123661774461542333, guid: 028e55e0a96bff6488510d62ef417171, type: 3}
+      onTableWeight: 1
+      underIslandWeight: 0
+      maxStack: 1
+      stackStep: 1
+      maxCluster: 1
+      isCrate: 0
+    - prefab: {fileID: 8257074977719715658, guid: 4a04bac389bc9814aa4c3da50565c836, type: 3}
+      onTableWeight: 11
+      underIslandWeight: 0
+      maxStack: 1
+      stackStep: 1
+      maxCluster: 3
+      isCrate: 0
+    crateFillers:
+    - {fileID: 4123661774461542333, guid: 028e55e0a96bff6488510d62ef417171, type: 3}
+    - {fileID: 1857326889125797589, guid: 0bc587d823ef0fb42a134ec57bc30173, type: 3}
+    crateFillChance: 0.6
+    ingredientsOnTable: {x: 5, y: 10}
+    ingredientsOnCornerCounter: {x: 6, y: 12}
+    ingredientsOnIsland: {x: 0, y: 2}
+    ingredientsUnderIsland: {x: 10, y: 16}
+    tableEdgeMargin: 0.3
+    ingredientGap: 0.04
   wallInset: 0.16
   doorClearDepth: 1.5
   spawnClearRadius: 1
@@ -1860,6 +1866,8 @@ GameObject:
   - component: {fileID: 1857661643}
   - component: {fileID: 1857661644}
   - component: {fileID: 1857661645}
+  - component: {fileID: 1857661647}
+  - component: {fileID: 1857661646}
   m_Layer: 0
   m_Name: Spawner
   m_TagString: Untagged
@@ -1943,6 +1951,59 @@ MonoBehaviour:
   catPrefab: {fileID: 4275621530950203659, guid: 32912d0cbb894de47a5747be3d3f1baa, type: 3}
   maxCats: 0
   spawnParent: {fileID: 505587477}
+--- !u!114 &1857661646
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1857661640}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a80a4870278ec44ca3e0fb910cee884, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EscapePhase
+  playerInventory: {fileID: 0}
+  bossSpawner: {fileID: 0}
+  bossSpawnDelay: 1
+  alarmStinger: {fileID: 0}
+  stingerVolume: 1
+  shakeStrength: 1.5
+  shakeDuration: 0.6
+  musicSource: {fileID: 0}
+  escapeMusic: {fileID: 0}
+  musicFadeTime: 0.5
+  catFleeSpeed: 5
+  catUnseenDespawnDelay: 0.25
+  catMaxFleeTime: 8
+  sightBlockers:
+    serializedVersion: 2
+    m_Bits: 129
+  livesHud: {fileID: 0}
+  bossWarningHud: {fileID: 0}
+--- !u!114 &1857661647
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1857661640}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1a96556b9d128144786cddb7659f8dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BossSpawner
+  bossPrefab: {fileID: 4275621530950203659, guid: 0cc8f8f4f89395746a3e688a71a88928, type: 3}
+  spawnParent: {fileID: 0}
+  minSpawnPathDistance: 12
+  maxSpawnPathDistance: 25
+  minExitDistance: 10
+  bossHeight: 1.9
+  sightBlockers:
+    serializedVersion: 2
+    m_Bits: 129
+  randomCandidates: 120
+  drawGizmos: 1
 --- !u!1 &1906114321
 GameObject:
   m_ObjectHideFlags: 0

@@ -11,6 +11,12 @@ public class ExtractionPoint : MonoBehaviour
 		if (inventory.HasBigCheese)
 		{
 			Debug.Log("YOU ESCAPED WITH THE BIG CHEESE!");
+
+			// The run is won: the boss mustn't catch the player afterwards.
+			var boss = FindAnyObjectByType<BossCatAI>();
+			if (boss != null)
+				boss.StopHunting();
+
 			// TODO: Win Screen
 		}
 		else
