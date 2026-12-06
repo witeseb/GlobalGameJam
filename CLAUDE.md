@@ -45,7 +45,7 @@ This is the design the game is meant to have. Much of it isn't built yet (see "D
 **Desks (TableA): hiding spots with HP**
 - The player can hide under a TableA desk. Cats are too tall to follow, so a desk is a refuge, but never a permanent one: cats destroy it to get to the player. A cat whose job is catching an intruder doesn't give up when it knows where the intruder is.
 - Each desk has **HP**. Damage is permanent (no regeneration) and should show visibly (cracks), so the player can see how much protection is left. A destroyed desk is gone for the rest of the run, including anything sitting on it.
-- **Regular cats:** if a cat is chasing the player and the player hides under a desk, the cat attacks the desk (scratching) until it breaks. This is slow, so the player has time to slip out the far side. When the desk breaks with the player still under it, the cat catches them (they lose 1 life, as with any catch).
+- **Regular cats:** if a cat is chasing the player and the player hides under a desk, the cat attacks the desk (scratching) until it breaks. This is slow, so the player has time to slip out the far side. When the desk breaks with the player still under it, the player **survives**: the cat is startled for a moment (`breakRecoverTime`), then chases, so the player gets a head start to run. (Decided 2026-12-07: a break is not a catch for regular cats.)
 - **Boss:** when the boss's smell leads it to a desk the player is under, it destroys the desk in **one slam**, whatever the desk's HP. If the player is still under it, they're caught and the game is lost instantly. The slam always gets a warning first:
   1. **Suspicion:** the boss stops at the desk and sniffs hard. Its icon changes from the nose to "!" and a low growl plays. This is the cue to get out.
   2. **Wind-up:** it rears up and jumps, which is the last chance to slip out.
@@ -53,13 +53,13 @@ This is the design the game is meant to have. Much of it isn't built yet (see "D
   If the player escapes during the warning, the boss still slams and destroys the desk, then goes to Sniff and keeps tracking the scent.
 - **Tuning values** (desk HP, regular cat damage rate, boss warning and wind-up durations) are untested starting values. Expose them in the Inspector.
 
-**Design vs. current code** (as of 2026-12-02)
-- The escape phase, boss spawn, boss states, scent trail and lives are built (see Architecture). Still missing:
-  - No audio clips, music source or HUD objects are assigned yet: `EscapePhase` (stinger, escape music, `livesHud`/`bossWarningHud`) and `BossCatAI` (roar, sniff, catch clips) skip whatever is empty. There is no lives HUD yet.
+**Design vs. current code** (as of 2026-12-07)
+- The escape phase, boss spawn, boss states, scent trail, lives and desks (HP, scratching, boss slam) are built (see Architecture). Still missing:
+  - No audio clips, music source or HUD objects are assigned yet: `EscapePhase` (stinger, escape music, `livesHud`/`bossWarningHud`), `BossCatAI` (roar, sniff, catch, growl, slam clips) and `Desk` (hit, break clips) skip whatever is empty. There is no lives HUD yet.
+  - Desk damage art is procedural: generated crack textures on the top and underside, a darker tint, and built-in splinters and dust on break. `Desk.damageStages` and `breakEffectPrefab` take authored art when it exists.
   - The boss model is a static T-pose mesh without an Animator. `BossCatAI` tilts and bobs the `model` child as placeholder motion and fires the Animator triggers `Roar`, `Sniff`, `Catch` only if a controller has them. The arms stick out about 2 m each side, so they clip through walls.
   - The boss uses the `Cat` NavMesh agent type (the only one baked), so its paths are planned for a 0.3 m radius.
-  - Game over and win are still a log plus a scene reload (`PlayerLives`) or a log (`ExtractionPoint`).
-- Desks have no HP and can't be destroyed. Hiding under one is purely physical: nothing detects that the player is under a desk, and cats don't react to it. TableA is placed by `RoomFurnisher` (with chairs) and decorated by `IngredientDecorator`, so destroying one also has to clean up the props on top of it.
+  - The pause, win and game over screens (`GameMenus` prefab) are working mock-ups: their art slots hold placeholders until real art is dropped in (see UI).
 
 ## Working with the project
 
@@ -91,30 +91,40 @@ Renaming a scene breaks these string references.
 - `PlayerInteractor` raycasts from `Camera.main` along `interactableLayer` and calls `IInteractable.Interact(PlayerInventory)`. `BigCheese` and `SmallCheese` implement this interface. New pickups should implement `IInteractable` and sit on the interactable layer.
 - `PlayerInventory` raises `OnInventoryChanged(int smallCount, bool hasBigCheese)`, and the UI subscribes to it.
 - `PlayerMask.IsMasked` is the core stealth state. It swaps between the `unmaskedModel` and `maskedModel` GameObjects.
-- `PlayerLives`: `TryCatch()` (regular cats) costs a life and respawns the player; `TryCatchFatal()` (boss) ends the run. Both raise `OnCaught`; 0 lives or a fatal catch raises `OnGameOver`.
+- `PlayerLives`: `TryCatch()` (regular cats) costs a life and respawns the player; `TryCatchFatal()` (boss) ends the run. Both raise `OnCaught`; 0 lives or a fatal catch raises `OnGameOver` (`CaughtByBoss` tells which). It reloads the scene on game over only while `AutoReloadOnGameOver` is on; `GameMenuController` turns it off.
 - `ScentTrail` drops scent points while the player has the Big Cheese. `GetNextTarget` tells a tracker where to walk next; the player's own position always counts as fresh scent.
 - `PlayerController.ShakeCamera(degrees, seconds)` shakes the view (used by the alarm).
+- Player input works only while `ControlEnabled`: `SetControlEnabled` is the gameplay switch (catches, win), and screens that take input (menus, the debug overlay) call `SetControlBlocked(this, bool)` instead, so each lifts only its own block. Don't save and restore `ControlEnabled` from a screen.
 - `PlayerSight` (static) answers "can the player see this point/object?" from the player camera, for despawning cats and placing the boss.
 
 **Cats.** Each cat combines a `VisionSensor` with an AI script and a movement script.
 - `VisionSensor.CanSeeTarget()` uses an overlap sphere on `targetMask`, then a view-angle check, then a raycast against `obstacleMask`. It runs every frame for each cat.
 - `CatPatrol` moves a cat with a `NavMeshAgent` (`MoveTo`, `Stop`, `HasArrived`, `PathIsPartial`) and patrols when `IsPatrolling`: Territory mode wanders between nearby `PatrolNetwork` waypoints, Route mode walks `patrolPoints`. The walk animation (`IsWalking`) follows the agent's velocity.
-- `RegularCatAI` works with `CatPatrol`. States: Idle (patrol), Confused, Chasing, Searching, Catching, Fleeing.
+- `RegularCatAI` works with `CatPatrol`. States: Idle (patrol), Confused, Chasing, Searching, Catching, Fleeing, AttackingDesk.
   - If the player is unmasked and in view for `unmaskedDetectionDelay` seconds, the cat chases.
   - Taking the mask off while in view causes an instant chase.
   - Being seen while masked adds a strike and makes the cat Confused, which pauses the patrol. Reaching `maxStrikes` triggers a chase.
   - Losing sight turns a chase into a search; reaching the player is a catch (`PlayerLives.TryCatch`).
+  - Seeing the player duck under a desk during a chase starts AttackingDesk: walk to the desk side nearest the player and `Desk.Damage(scratchDamage)` every `scratchInterval`. When the desk breaks (whoever broke it), the cat stands startled for `breakRecoverTime`, then chases if it sees the player or searches; the break itself never costs a life. Seeing the player slip out resumes the chase; if the cat didn't see them leave, it keeps scratching, then searches.
   - `LeaveLevel(...)` (escape phase): removed at once if the player can't see it, otherwise it runs away and is removed once out of sight.
 - `BossCatAI` uses `CatPatrol` only as a mover (its patrol stays off). States: Roar → Chase (hunts the player's real position for `huntDuration`) → Sniff → Patrol → Track, plus Catch.
   - Mask rules (in Sniff/Patrol/Track): seen unmasked or putting the mask on in view = instant chase. Masked in view = it stops and stares while suspicion builds (slower if the player is frozen), then chases.
   - Chase → lost sight → walks to the last seen spot → Sniff → Patrol (wander near that spot) → Track (follows `ScentTrail`, slower than the player) → reached the player's position unseen → Sniff.
-  - Catch only happens from Chase and calls `PlayerLives.TryCatchFatal()`.
-  - Icons: `chaseIcon` (Roar/Chase/Catch), `suspicionIcon` (suspicion > 0), `noseIcon` (Sniff/Track). All use `Billboard`.
+  - Catch happens from Chase, or from a desk slam with the player still under the desk, and calls `PlayerLives.TryCatchFatal()`.
+  - Desk slam: in Chase (knows where the player is) or Track, a player under a desk within `slamRange` starts DeskGrowl (`slamWarningDuration`) → DeskWindUp (`slamWindUpDuration`) → DeskSlam (`Desk.Break()`, camera shake) → Sniff. It commits once started: no detection during the warning.
+  - Icons: `chaseIcon` (Roar/Chase/Catch and the desk slam states), `suspicionIcon` (suspicion > 0), `noseIcon` (Sniff/Track). All use `Billboard`.
+- Neither cat can catch a player who is under a desk directly (`TryCatchPlayer` checks `Desk.Under`); they have to break it.
+
+**Desks** (`Objects/Desk.cs`, on the `TableA_001_SM` prefab, so every TableA in all three level scenes has it)
+- In `Start` it measures its footprint from its colliders in a yaw-only frame (the model is imported rotated -90 on X and scaled x100), then creates an unscaled sibling `<name> (Desk FX)` holding a carving `NavMeshObstacle` and the crack overlay quads. The carve keeps every cat out from under the desk (the baked NavMesh does run under it: the Cat agent is only 0.9 m tall).
+- `Desk.Under(position)` returns the intact desk a position (the player's feet) is under, with the footprint shrunk by `hideInset`. `Break()` records in `BrokeOnPlayer` whether the player was under it, using the more generous `Covers` (footprint grown by `crushMargin`). Only the boss slam uses it (a slam on the player is a fatal catch). `FlatDistanceTo`, `ClosestEdgePoint` and `FloorCenter` help the cats approach it.
+- `Damage(amount)`: permanent HP loss, cracks (`crackMaterial`, a Sprites/Default material, with a generated texture), a darker tint, a small shake, and a camera shake for a player under it. `Break()`: removes the props resting on its top (pickups such as cheese drop to the floor instead), spawns splinters and dust, and destroys the desk and its FX sibling. The carve goes with it, so the floor opens up for cats.
+- Debug teleports must not use `DebugOverlay.TeleportPlayerNear` to get under a desk: with the NavMesh carved out, its floor search lands on the desk top. Use `DebugOverlay.HidePlayerUnder`. The Game flow section also opens the pause, win and game over screens directly (`GameMenuController.Instance`).
 
 **Level setup**
 - `PlayerSpawnManager` (in `PlayerSpawner.cs`), `CheeseSpawner`, and `ExitSpawner` each pick random children of an assigned container Transform as spawn points.
 - `PlayerSpawnManager` disables the CharacterController before teleporting the player and re-enables it afterwards.
-- `ExtractionPoint` is a trigger: the player wins when they enter it while holding the Big Cheese (it also stops the boss).
+- `ExtractionPoint` is a trigger: the player wins when they enter it while holding the Big Cheese. It stops the boss and raises the static `ExtractionPoint.OnEscaped` once.
 - `EscapePhase` (on the `Spawner` object in all three level scenes) starts phase 2 from `PlayerInventory.OnInventoryChanged`: alarm, screen shake, music swap, regular cats leave, HUD swap, then `BossSpawner.Spawn` after `bossSpawnDelay`.
 - `BossSpawner` picks the boss spot from `PatrolNetwork` waypoints plus random NavMesh points: inside the walking-distance band, out of the player's sight, at least `minExitDistance` from the exit. If nothing passes, it relaxes the band first, then the exit rule, then visibility. No boss is placed in the scenes; it only exists after the pickup.
 
@@ -127,9 +137,10 @@ Renaming a scene breaks these string references.
 
 **Debug tools** (`Debug/`)
 - `DebugOverlay` creates itself after the first scene loads, in the Editor and development builds only, and survives scene loads. Nothing is placed in a scene.
-- Keys: **F1** (or backquote) opens the panel (status, cheats, game flow, teleports, cat/boss controls, time scale, scene loading), **F2** toggles the free camera (`DebugFreeCamera`), **F3** toggles the world overlay (vision cones, cat states, NavMesh paths, scent trail, Big Cheese/exit markers).
-- While the panel or free camera is open, the player's control is disabled. The free camera takes the `MainCamera` tag and switches the player camera off until it's released.
-- Cheats are static flags in `DebugCheats`, read by the gameplay code: `GodMode` (`PlayerLives.CanBeCaught`, `BossCatAI.TryCatchPlayer`), `Invisible` (`VisionSensor.CanSeeTarget`), `InfiniteMask` (`MaskMeterController`), `InfiniteStamina` (`PlayerController`). Debug-only entry points: `PlayerLives.DebugSetLives`, `BossCatAI.DebugForceState`, `RegularCatAI.DebugForceChase`.
+- Keys: **F1** (or backquote) opens the panel (status, cheats, game flow, teleports, cat/boss controls, desks, time scale, scene loading), **F2** toggles the free camera (`DebugFreeCamera`), **F3** toggles the world overlay (vision cones, cat states, NavMesh paths, scent trail, Big Cheese/exit markers).
+- While the panel or free camera is open, the player's control is blocked (`SetControlBlocked`). Actions that move the player (Go to, Hide under it) close the panel so the player can move right away. The free camera takes the `MainCamera` tag and switches the player camera off until it's released.
+- Cheats are static flags in `DebugCheats`, read by the gameplay code: `GodMode` (`PlayerLives.CanBeCaught`, `BossCatAI.TryCatchPlayer`), `Invisible` (`VisionSensor.CanSeeTarget`), `InfiniteMask` (`MaskMeterController`), `InfiniteStamina` (`PlayerController`). Debug-only entry points: `PlayerLives.DebugSetLives`, `BossCatAI.DebugForceState`, `BossCatAI.DebugSlamDesk`, `RegularCatAI.DebugForceChase`, `RegularCatAI.DebugAttackDesk`, `DebugOverlay.HidePlayerUnder`. The Game flow section also opens the pause, win and game over screens directly (`GameMenuController.Instance`).
+- Testing from the unity-mcp server: with the Editor in the background, play mode doesn't advance (the project's Run In Background is off). Set `Application.runInBackground = true` at runtime in the play session (it doesn't touch Project Settings), then drive and log the test from an `EditorApplication.update` callback and read the result with `Unity_GetConsoleLogs`.
 - When adding a game state or mechanic, add its control to the overlay too.
 
 **UI**
@@ -137,13 +148,18 @@ Renaming a scene breaks these string references.
 - `MaskMeterController` owns the mask durability. It drains the meter while masked, regenerates it otherwise, and calls `PlayerMask.RemoveMask()` when the meter is empty.
 - `UIManager` is a thin facade that wraps these two controllers.
 - `Billboard` (in `BillBoard.cs`) turns world-space icons, such as the cats' question-mark and chase icons, to face the camera.
+- `GameMenuController` is on the `GameMenus` prefab (`Assets/Prefab/UI/`, its own overlay canvas, sorting order 50, 1920 x 1080 reference), placed in all three level scenes.
+  - **Pause:** Esc, P or gamepad Start. Resume, Restart, Main Menu, Quit.
+  - **Win:** opens on `ExtractionPoint.OnEscaped`. Shows cheese, time and lives.
+  - **Game over:** opens on `PlayerLives.OnGameOver` after `gameOverDelay`. Shows the reason, cheese and time.
+  - Every screen sets `timeScale` to 0, takes player control, shows the cursor and runs on unscaled time. Restart uses `PlayerLives.ReloadScene`; Main Menu loads `mainMenuScene` ("Main Menu").
+  - The three screens are inactive in the prefab: turn one on to edit it. The controller hides them at runtime.
+- `UIAssetSlot` marks an Image as a place for real art. While its sprite is empty (or the built-in placeholder), it shows `placeholderColor` and turns on `showWhenEmpty` (a size label, or fallback title text). Once a sprite is assigned it draws the art in `artColor` (9-sliced if `nineSlice`). Slots are named `... (slot)` in the hierarchy.
+- `UIButtonPop` scales a button on hover, select and press, on unscaled time.
+- The CuteRoti TMP font has a static atlas with no `/` glyph: counts are written "3 of 6".
 
 ## Gotchas
 
 - Several class names don't match their file names: `CutsceneManager` is in `CutsceneSlides.cs`, `PlayerSpawnManager` is in `PlayerSpawner.cs`, and `Billboard` is in `BillBoard.cs`. Unity expects a MonoBehaviour's class name to match its file name. If you fix a mismatch, rename the file and the class together, keep the `.meta` file (it holds the GUID), and check in the Editor that the components in the scene still resolve.
-- The following are still unimplemented and appear as `TODO`s or `Debug.Log` placeholders:
-  - Game over screen (`PlayerLives` reloads the scene instead)
-  - Win screen (`ExtractionPoint`)
-  - Desk HP and the boss's desk slam (see "Game design (intended)")
 - `CameraController.cs` is an empty stub.
 - Mixed indentation: most files use tabs, and some (`CatPatrol`, `RegularCatAI`, the UI scripts) use 4 spaces. Match the file you're editing.

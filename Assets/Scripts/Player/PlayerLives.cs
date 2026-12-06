@@ -20,6 +20,11 @@ public class PlayerLives : MonoBehaviour
 	public int MaxLives => maxLives;
 	public int CurrentLives { get; private set; }
 	public bool IsGameOver { get; private set; }
+	// True when the run ended on a boss catch (not by running out of lives).
+	public bool CaughtByBoss { get; private set; }
+	// Reload the scene after reloadSceneDelay on game over. GameMenuController turns this off:
+	// its game over screen offers Restart instead.
+	public bool AutoReloadOnGameOver { get; set; } = true;
 	public bool CanBeCaught => !DebugCheats.GodMode && !IsGameOver && !isBeingCaught && Time.time >= invulnerableUntil;
 
 	// (currentLives, maxLives)
@@ -53,6 +58,7 @@ public class PlayerLives : MonoBehaviour
 
 		StopAllCoroutines();
 		isBeingCaught = true;
+		CaughtByBoss = true;
 		Debug.Log("[PlayerLives] Caught by the boss!");
 
 		if (controller != null)
@@ -111,8 +117,8 @@ public class PlayerLives : MonoBehaviour
 		Debug.Log("[PlayerLives] GAME OVER");
 		OnGameOver?.Invoke();
 
-		// TODO: replace with a game over screen.
-		if (reloadSceneDelay >= 0f)
+		// Fallback for scenes without the GameMenus prefab (its game over screen offers Restart).
+		if (AutoReloadOnGameOver && reloadSceneDelay >= 0f)
 		{
 			yield return new WaitForSeconds(reloadSceneDelay);
 			ReloadScene();

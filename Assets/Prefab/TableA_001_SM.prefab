@@ -17,6 +17,7 @@ GameObject:
   - component: {fileID: 596577795036171229}
   - component: {fileID: 367439190069145471}
   - component: {fileID: 5874000477947618095}
+  - component: {fileID: 7601087387996828743}
   m_Layer: 7
   m_Name: TableA_001_SM
   m_TagString: Untagged
@@ -221,3 +222,33 @@ MonoBehaviour:
   m_IgnoreFromBuild: 0
   m_ApplyToChildren: 1
   m_AffectedAgents: ffffffff
+--- !u!114 &7601087387996828743
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6029910224117318858}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2d617ca7157bbc4587bfc1eb6f500bc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Desk
+  maxHP: 100
+  hideInset: 0.1
+  carveMargin: 0.05
+  crackMaterial: {fileID: 2100000, guid: 2327f09b8c05c08419291a0b83b3a714, type: 2}
+  crackColor: {r: 0.08, g: 0.05, b: 0.03, a: 0.95}
+  crackStages: 5
+  cracksPerStage: 3
+  damageDarken: 0.35
+  damageStages: []
+  hitShakeTime: 0.15
+  hitShakeAmount: 0.015
+  hitCameraShake: 0.6
+  hitClip: {fileID: 0}
+  breakClip: {fileID: 0}
+  breakEffectPrefab: {fileID: 0}
+  splinterCount: 12
+  splinterLifetime: 3
+  drawGizmos: 1

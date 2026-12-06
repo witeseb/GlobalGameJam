@@ -1,7 +1,13 @@
+using System;
 using UnityEngine;
 
 public class ExtractionPoint : MonoBehaviour
 {
+	// Raised once when the player reaches the exit with the Big Cheese (GameMenuController shows the win screen).
+	public static event Action OnEscaped;
+
+	private bool escaped;
+
 	private void OnTriggerEnter(Collider other)
 	{
 		var inventory = other.GetComponent<PlayerInventory>();
@@ -10,6 +16,9 @@ public class ExtractionPoint : MonoBehaviour
 
 		if (inventory.HasBigCheese)
 		{
+			if (escaped)
+				return;
+			escaped = true;
 			Debug.Log("YOU ESCAPED WITH THE BIG CHEESE!");
 
 			// The run is won: the boss mustn't catch the player afterwards.
@@ -17,7 +26,7 @@ public class ExtractionPoint : MonoBehaviour
 			if (boss != null)
 				boss.StopHunting();
 
-			// TODO: Win Screen
+			OnEscaped?.Invoke();
 		}
 		else
 		{

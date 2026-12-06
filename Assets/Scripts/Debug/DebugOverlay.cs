@@ -40,7 +40,7 @@ public class DebugOverlay : MonoBehaviour
 	bool frozenApplied;
 
 	bool foldStatus = true, foldCheats = true, foldFlow = true, foldTeleport = false,
-		foldCats = true, foldTime = true, foldView = false;
+		foldCats = true, foldDesks = true, foldTime = true, foldView = false;
 
 	Rect windowRect = new Rect(12f, 12f, 360f, 600f);
 	Vector2 scroll;
@@ -67,8 +67,6 @@ public class DebugOverlay : MonoBehaviour
 
 	// ---------------- input / cursor ownership ----------------
 	PlayerController lockedPlayer;
-	bool controlLockApplied;
-	bool weDisabledControl;
 	bool cursorOwned;
 	bool savedCursorVisible;
 	CursorLockMode savedCursorLock;
@@ -89,8 +87,6 @@ public class DebugOverlay : MonoBehaviour
 	{
 		// The free camera lived in the old scene and is gone with it.
 		freeCam = null;
-		controlLockApplied = false;
-		weDisabledControl = false;
 		lockedPlayer = null;
 		RefreshReferences();
 	}
@@ -151,34 +147,18 @@ public class DebugOverlay : MonoBehaviour
 
 	// Blocks the player's movement/look while the panel or free camera is open.
 	// Re-applied every frame because a catch re-enables control when the player respawns.
+	// Only adds or lifts the overlay's own block, so it never re-enables control that a catch,
+	// the game over or a menu switched off.
 	void UpdateControlLock()
 	{
 		if (lockedPlayer != player)
 		{
+			if (lockedPlayer != null)
+				lockedPlayer.SetControlBlocked(this, false);
 			lockedPlayer = player;
-			controlLockApplied = false;
-			weDisabledControl = false;
 		}
-		if (player == null)
-			return;
-
-		bool wantLock = panelOpen || freeCam != null;
-		if (wantLock)
-		{
-			controlLockApplied = true;
-			if (player.ControlEnabled)
-			{
-				player.SetControlEnabled(false);
-				weDisabledControl = true;
-			}
-		}
-		else if (controlLockApplied)
-		{
-			controlLockApplied = false;
-			if (weDisabledControl && (lives == null || !lives.IsGameOver))
-				player.SetControlEnabled(true);
-			weDisabledControl = false;
-		}
+		if (player != null)
+			player.SetControlBlocked(this, panelOpen || freeCam != null);
 	}
 
 	void UpdateCursor()
@@ -274,44 +254,89 @@ public class DebugOverlay : MonoBehaviour
 		TeleportPlayer(exit.transform.position);
 	}
 
-	// Moves the free camera if it's active (to look at the spot), otherwise the player.
-	void GoTo(Vector3 position)
+	// Moves the free camera if it's active (to look at the object), otherwise puts the player
+	// beside the object (never inside it), facing it.
+	void GoTo(Transform target)
 	{
+		if (target == null)
+			return;
+
+		Vector3 position = target.position;
 		if (freeCam != null)
 		{
 			Vector3 eye = position + new Vector3(0f, 5f, -5f);
 			freeCam.SetPose(eye, Quaternion.LookRotation(position - eye));
 			return;
 		}
-		TeleportPlayer(position);
+		if (player != null && TeleportPlayerNear(player, position, target.gameObject))
+			ClosePanelForPlay();
 	}
 
+	// After moving the player, close the panel so they can move right away
+	// (the panel blocks the player's input while it's open).
+	void ClosePanelForPlay()
+	{
+		panelOpen = false;
+		UpdateControlLock();
+		UpdateCursor();
+	}
+
+	// Used by "Win": lands as close to the exit as possible, so the player ends up in its trigger.
 	void TeleportPlayer(Vector3 target)
 	{
 		if (player != null)
 			TeleportPlayerNear(player, target);
 	}
 
-	// Teleports the player to the closest spot near target where its capsule fits, standing
-	// on the floor and facing target. Teleporting straight onto an object (e.g. the Big Cheese,
-	// which has a solid collider) would start the CharacterController inside it and get it stuck.
-	public static void TeleportPlayerNear(PlayerController player, Vector3 target)
+	// Straight onto the floor under the desk. (TeleportPlayerNear would land on the desk top:
+	// the NavMesh is carved out under desks, so its floor search hits the top instead.)
+	public static void HidePlayerUnder(PlayerController player, Desk desk)
 	{
-		Vector3 position = FindStandPosition(player, target, out bool found);
+		Vector3 look = desk.ClosestEdgePoint(player.transform.position, 0f) - desk.FloorCenter;
+		look.y = 0f;
+		Quaternion rotation = look.sqrMagnitude > 0.01f ? Quaternion.LookRotation(look) : player.transform.rotation;
+		player.Teleport(desk.FloorCenter + Vector3.up * 0.05f, rotation);
+	}
+
+	void HidePlayerUnder(Desk desk)
+	{
+		if (player == null)
+			return;
+		HidePlayerUnder(player, desk);
+		ClosePanelForPlay();
+	}
+
+	// Teleports the player onto open floor near target, facing it.
+	// With avoid set (the object being gone to), the player always lands beside that object,
+	// outside its bounds, never on or in it: starting the CharacterController inside a collider
+	// (e.g. the Big Cheese's mesh collider) leaves the player stuck.
+	// Returns false (and leaves the player where it is) if no free spot was found.
+	public static bool TeleportPlayerNear(PlayerController player, Vector3 target, GameObject avoid = null)
+	{
+		Vector3 position = FindStandPosition(player, target, avoid, out bool found);
 		if (!found)
-			Debug.LogWarning($"[Debug] No free spot found near {target}; teleporting onto it anyway.");
+		{
+			Debug.LogWarning($"[Debug] No free spot found near {target}; the player wasn't moved.");
+			return false;
+		}
 
 		Vector3 look = target - position;
 		look.y = 0f;
 		Quaternion rotation = look.sqrMagnitude > 0.01f ? Quaternion.LookRotation(look) : player.transform.rotation;
 		player.Teleport(position, rotation);
+		return true;
 	}
 
-	static readonly float[] SearchRadii = { 0f, 0.8f, 1.3f, 1.9f, 2.6f, 3.5f, 4.5f };
-	const int SearchDirections = 12;
+	const int SearchDirections = 16;
+	const float SearchStep = 0.5f;
+	const float SearchDistance = 6f;
+	// Gap kept between the player's capsule and the object being gone to.
+	const float AvoidGap = 0.3f;
 
-	// Returns the player's transform position for the free spot closest to target.
-	static Vector3 FindStandPosition(PlayerController player, Vector3 target, out bool found)
+	// Returns the player's transform position for the best free spot near target:
+	// pass 1 wants a clear line of sight to target, pass 2 takes any free spot.
+	// Within a ring, directions toward the player's current position come first.
+	static Vector3 FindStandPosition(PlayerController player, Vector3 target, GameObject avoid, out bool found)
 	{
 		var cc = player.GetComponent<CharacterController>();
 		float scale = player.transform.lossyScale.y;
@@ -322,25 +347,53 @@ public class DebugOverlay : MonoBehaviour
 		// Offset from the feet (bottom of the capsule) to the transform position.
 		Vector3 feetToPivot = -(center - Vector3.up * height * 0.5f);
 
+		// Keep-out zone: the object's footprint grown by the player's radius and a gap.
+		bool hasAvoid = TryGetBounds(avoid, out Bounds avoidBounds);
+		if (hasAvoid)
+			avoidBounds.Expand(new Vector3(radius + AvoidGap, 0f, radius + AvoidGap) * 2f);
+		Vector3 ringCenter = hasAvoid ? new Vector3(avoidBounds.center.x, target.y, avoidBounds.center.z) : target;
+		float startRadius = hasAvoid
+			? Mathf.Sqrt(avoidBounds.extents.x * avoidBounds.extents.x + avoidBounds.extents.z * avoidBounds.extents.z)
+			: 0f;
+
+		// Start the rings on the side the player is coming from.
+		Vector3 fromPlayer = player.transform.position - ringCenter;
+		float startAngle = fromPlayer.x * fromPlayer.x + fromPlayer.z * fromPlayer.z > 0.01f
+			? Mathf.Atan2(fromPlayer.z, fromPlayer.x)
+			: 0f;
+
 		int blockers = Physics.DefaultRaycastLayers & ~(1 << player.gameObject.layer);
 
-		foreach (float r in SearchRadii)
+		for (int pass = 0; pass < 2; pass++)
 		{
-			int directions = r == 0f ? 1 : SearchDirections;
-			for (int i = 0; i < directions; i++)
+			bool needSight = pass == 0;
+			for (float r = startRadius; r <= startRadius + SearchDistance; r += SearchStep)
 			{
-				float angle = i * Mathf.PI * 2f / directions;
-				Vector3 candidate = target + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * r;
-
-				if (!TryFindFloor(candidate, player.transform, out Vector3 floor))
-					continue;
-
-				Vector3 pivot = floor + feetToPivot + Vector3.up * (skin + 0.05f);
-				Vector3 c = pivot + center;
-				float half = Mathf.Max(height * 0.5f - radius, 0f);
-				if (!Physics.CheckCapsule(c + Vector3.up * half, c - Vector3.up * half, radius * 0.95f,
-					blockers, QueryTriggerInteraction.Ignore))
+				int directions = r < 0.01f ? 1 : SearchDirections;
+				for (int i = 0; i < directions; i++)
 				{
+					// 0, +1, -1, +2, -2 ... steps away from the player's side.
+					int step = (i + 1) / 2 * (i % 2 == 0 ? 1 : -1);
+					float angle = startAngle + step * Mathf.PI * 2f / directions;
+					Vector3 candidate = ringCenter + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * r;
+
+					if (!TryFindFloor(candidate, player.transform, out Vector3 floor))
+						continue;
+					// The NavMesh may snap the spot back toward the object.
+					if (hasAvoid && FlatContains(avoidBounds, floor))
+						continue;
+
+					Vector3 pivot = floor + feetToPivot + Vector3.up * (skin + 0.05f);
+					Vector3 c = pivot + center;
+					float half = Mathf.Max(height * 0.5f - radius, 0f);
+					if (Physics.CheckCapsule(c + Vector3.up * half, c - Vector3.up * half, radius * 0.95f,
+						blockers, QueryTriggerInteraction.Ignore))
+						continue;
+					if (!ColumnIsClear(floor, height + 0.3f, radius, player.transform))
+						continue;
+					if (needSight && !HasClearLine(c, target, player.transform, avoid))
+						continue;
+
 					found = true;
 					return pivot;
 				}
@@ -348,7 +401,95 @@ public class DebugOverlay : MonoBehaviour
 		}
 
 		found = false;
-		return target + Vector3.up * 0.3f;
+		return player.transform.position;
+	}
+
+	// Combined bounds of the object's colliders (renderers if it has none).
+	static bool TryGetBounds(GameObject go, out Bounds bounds)
+	{
+		bounds = default;
+		if (go == null)
+			return false;
+
+		bool any = false;
+		foreach (var col in go.GetComponentsInChildren<Collider>())
+		{
+			if (!col.enabled)
+				continue;
+			if (any) bounds.Encapsulate(col.bounds);
+			else { bounds = col.bounds; any = true; }
+		}
+		if (any)
+			return true;
+
+		foreach (var rend in go.GetComponentsInChildren<Renderer>())
+		{
+			if (any) bounds.Encapsulate(rend.bounds);
+			else { bounds = rend.bounds; any = true; }
+		}
+		if (!any)
+			bounds = new Bounds(go.transform.position, Vector3.zero);
+		return true;
+	}
+
+	static bool FlatContains(Bounds b, Vector3 p) =>
+		p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z;
+
+	// Nothing solid over the spot, up to the top of the player's capsule. CheckCapsule alone misses
+	// a capsule that sits fully inside a non-convex mesh collider, so this ray also counts back faces.
+	static bool ColumnIsClear(Vector3 floor, float height, float radius, Transform ignore)
+	{
+		bool backfaces = Physics.queriesHitBackfaces;
+		Physics.queriesHitBackfaces = true;
+		try
+		{
+			// Stop just above the floor so the floor itself doesn't count.
+			const float floorClearance = 0.08f;
+			Vector3 top = floor + Vector3.up * height;
+
+			var rayHits = Physics.RaycastAll(top, Vector3.down, height - floorClearance,
+				Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+			foreach (var hit in rayHits)
+				if (!hit.transform.IsChildOf(ignore))
+					return false;
+
+			float sphere = radius * 0.5f;
+			float length = height - sphere - floorClearance;
+			if (length > 0f)
+			{
+				var sphereHits = Physics.SphereCastAll(top, sphere, Vector3.down, length,
+					Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+				foreach (var hit in sphereHits)
+					if (!hit.transform.IsChildOf(ignore))
+						return false;
+			}
+			return true;
+		}
+		finally
+		{
+			Physics.queriesHitBackfaces = backfaces;
+		}
+	}
+
+	// Line from the player's eye spot to the target that only the target itself may block.
+	static bool HasClearLine(Vector3 from, Vector3 to, Transform player, GameObject target)
+	{
+		Vector3 delta = to - from;
+		float distance = delta.magnitude;
+		if (distance < 0.01f)
+			return true;
+
+		var hits = Physics.RaycastAll(from, delta / distance, distance,
+			Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+		foreach (var hit in hits)
+		{
+			if (hit.transform.IsChildOf(player))
+				continue;
+			if (target != null && hit.transform.IsChildOf(target.transform))
+				continue;
+			return false;
+		}
+		return true;
 	}
 
 	// Floor under (or near) point: the NavMesh first, then a raycast down.
@@ -452,6 +593,7 @@ public class DebugOverlay : MonoBehaviour
 		if (Section("Game flow", ref foldFlow)) DrawFlow();
 		if (Section("Go to" + (freeCam != null ? " (moves free cam)" : " (moves player)"), ref foldTeleport)) DrawTeleport();
 		if (Section("Cats", ref foldCats)) DrawCats();
+		if (Section("Desks", ref foldDesks)) DrawDesks();
 		if (Section("Time", ref foldTime)) DrawTime();
 		if (Section("View", ref foldView)) DrawView();
 
@@ -510,6 +652,9 @@ public class DebugOverlay : MonoBehaviour
 		sb.AppendLine($"Position: {p.x:0.0}, {p.y:0.0}, {p.z:0.0}");
 		if (scent != null && scent.IsActive)
 			sb.AppendLine($"Scent points: {scent.Points.Count}");
+		Desk hidingUnder = Desk.Under(p);
+		if (hidingUnder != null)
+			sb.AppendLine($"<color=#80ff80>Hiding under a desk</color> (HP {hidingUnder.HP:0}/{hidingUnder.MaxHP:0})");
 		GUILayout.Label(sb.ToString().TrimEnd(), smallStyle);
 	}
 
@@ -561,6 +706,18 @@ public class DebugOverlay : MonoBehaviour
 		GUI.enabled = true;
 		GUILayout.EndHorizontal();
 
+		// The menu screens on their own (no win / loss happens).
+		var menus = GameMenuController.Instance;
+		GUILayout.BeginHorizontal();
+		GUILayout.Label("Screens:", GUILayout.Width(52f));
+		GUI.enabled = menus != null && menus.Current == GameMenuController.MenuScreenType.None;
+		if (GUILayout.Button("Pause")) menus.Pause();
+		GUI.enabled = menus != null && !menus.IsEndScreen;
+		if (GUILayout.Button("Win")) menus.ShowWin();
+		if (GUILayout.Button("Game over")) menus.ShowGameOver();
+		GUI.enabled = true;
+		GUILayout.EndHorizontal();
+
 		GUILayout.BeginHorizontal();
 		if (GUILayout.Button("Reload scene"))
 		{
@@ -588,13 +745,13 @@ public class DebugOverlay : MonoBehaviour
 	{
 		GUILayout.BeginHorizontal();
 		GUI.enabled = bigCheese != null;
-		if (GUILayout.Button("Big Cheese")) GoTo(bigCheese.transform.position);
+		if (GUILayout.Button("Big Cheese")) GoTo(bigCheese.transform);
 		GUI.enabled = exit != null;
-		if (GUILayout.Button("Exit")) GoTo(exit.transform.position);
+		if (GUILayout.Button("Exit")) GoTo(exit.transform);
 		GUI.enabled = boss != null;
-		if (GUILayout.Button("Boss")) GoTo(boss.transform.position);
+		if (GUILayout.Button("Boss")) GoTo(boss.transform);
 		GUI.enabled = player != null && freeCam != null;
-		if (GUILayout.Button("Player")) GoTo(player.transform.position);
+		if (GUILayout.Button("Player")) GoTo(player.transform);
 		GUI.enabled = true;
 		GUILayout.EndHorizontal();
 
@@ -604,7 +761,7 @@ public class DebugOverlay : MonoBehaviour
 			GUILayout.Label("Cat:", GUILayout.Width(30f));
 			for (int i = 0; i < cats.Count && i < 8; i++)
 				if (cats[i] != null && GUILayout.Button((i + 1).ToString()))
-					GoTo(cats[i].transform.position);
+					GoTo(cats[i].transform);
 			GUILayout.EndHorizontal();
 		}
 	}
@@ -619,7 +776,7 @@ public class DebugOverlay : MonoBehaviour
 		}
 
 		// Regular cats summary
-		int idle = 0, confused = 0, chasing = 0, searching = 0, other = 0;
+		int idle = 0, confused = 0, chasing = 0, searching = 0, scratching = 0, other = 0;
 		foreach (var cat in cats)
 		{
 			if (cat == null) continue;
@@ -629,10 +786,11 @@ public class DebugOverlay : MonoBehaviour
 				case RegularCatAI.RegularCatState.Confused: confused++; break;
 				case RegularCatAI.RegularCatState.Chasing: chasing++; break;
 				case RegularCatAI.RegularCatState.Searching: searching++; break;
+				case RegularCatAI.RegularCatState.AttackingDesk: scratching++; break;
 				default: other++; break;
 			}
 		}
-		GUILayout.Label($"Regular cats: {cats.Count}  (idle {idle}, confused {confused}, chasing {chasing}, searching {searching}, other {other})", smallStyle);
+		GUILayout.Label($"Regular cats: {cats.Count}  (idle {idle}, confused {confused}, chasing {chasing}, searching {searching}, at a desk {scratching}, other {other})", smallStyle);
 
 		GUILayout.BeginHorizontal();
 		GUI.enabled = cats.Count > 0;
@@ -679,6 +837,56 @@ public class DebugOverlay : MonoBehaviour
 	{
 		if (GUILayout.Button(label))
 			boss.DebugForceState(state);
+	}
+
+	// The desk the player is under, else the one nearest the player (or the free camera's spot).
+	Desk FocusDesk()
+	{
+		Vector3 from = freeCam != null ? freeCam.transform.position : player != null ? player.transform.position : Vector3.zero;
+		Desk under = player != null ? Desk.Under(player.transform.position) : null;
+		return under != null ? under : Desk.Nearest(from);
+	}
+
+	void DrawDesks()
+	{
+		int intact = 0;
+		foreach (var d in Desk.All)
+			if (d != null && !d.IsBroken)
+				intact++;
+
+		Desk desk = FocusDesk();
+		if (desk == null)
+		{
+			GUILayout.Label($"Desks: {intact} intact. None nearby.", smallStyle);
+			return;
+		}
+
+		bool under = player != null && desk.IsUnder(player.transform.position);
+		GUILayout.Label($"Desks: {intact} intact.  {(under ? "Under" : "Nearest")}: <b>{desk.name}</b>  HP {desk.HP:0}/{desk.MaxHP:0}", smallStyle);
+
+		GUILayout.BeginHorizontal();
+		GUI.enabled = player != null;
+		if (GUILayout.Button("Hide under it")) HidePlayerUnder(desk);
+		GUI.enabled = true;
+		if (GUILayout.Button("Damage -25")) desk.Damage(25f);
+		if (GUILayout.Button("Break")) desk.Break();
+		GUILayout.EndHorizontal();
+
+		GUILayout.BeginHorizontal();
+		RegularCatAI nearestCat = null;
+		float best = float.MaxValue;
+		foreach (var cat in cats)
+		{
+			if (cat == null) continue;
+			float d = Vector3.Distance(cat.transform.position, desk.FloorCenter);
+			if (d < best) { best = d; nearestCat = cat; }
+		}
+		GUI.enabled = nearestCat != null;
+		if (GUILayout.Button("Nearest cat scratches it")) nearestCat.DebugAttackDesk(desk);
+		GUI.enabled = boss != null;
+		if (GUILayout.Button("Boss slams it")) boss.DebugSlamDesk(desk);
+		GUI.enabled = true;
+		GUILayout.EndHorizontal();
 	}
 
 	void DrawTime()
@@ -756,6 +964,7 @@ public class DebugOverlay : MonoBehaviour
 				if (bigCheese != null) DrawMarker(bigCheese.transform.position, new Color(1f, 0.85f, 0.1f), "Big Cheese");
 				if (exit != null) DrawMarker(exit.transform.position, new Color(0.2f, 1f, 0.3f), "Exit");
 				if (player != null && freeCam != null) DrawMarker(player.transform.position, new Color(0.3f, 0.8f, 1f), "Player");
+				DrawDesksOverlay();
 			}
 
 			GL.End();
@@ -833,6 +1042,27 @@ public class DebugOverlay : MonoBehaviour
 			Line(prev, scent.Head + Vector3.up * 0.05f, new Color(1f, 0.55f, 0.1f, 1f));
 	}
 
+	readonly Vector3[] deskCorners = new Vector3[4];
+
+	// Desk footprints (green = full HP, red = about to break) with their HP.
+	void DrawDesksOverlay()
+	{
+		Vector3 playerPos = player != null ? player.transform.position : Vector3.positiveInfinity;
+		foreach (var desk in Desk.All)
+		{
+			if (desk == null || desk.IsBroken)
+				continue;
+
+			desk.GetFootprintCorners(deskCorners);
+			Color c = Color.Lerp(new Color(1f, 0.2f, 0.2f), new Color(0.3f, 1f, 0.4f), desk.Health01);
+			for (int i = 0; i < 4; i++)
+				Line(deskCorners[i] + Vector3.up * 0.05f, deskCorners[(i + 1) % 4] + Vector3.up * 0.05f, c);
+
+			string text = $"Desk {desk.HP:0}/{desk.MaxHP:0}" + (desk.IsUnder(playerPos) ? "  <color=#80ff80>player under</color>" : "");
+			labels.Add(new Label { world = desk.FloorCenter + Vector3.up * 1.6f, text = text });
+		}
+	}
+
 	void DrawMarker(Vector3 position, Color color, string text)
 	{
 		Line(position, position + Vector3.up * 3f, color);
@@ -877,6 +1107,7 @@ public class DebugOverlay : MonoBehaviour
 			case RegularCatAI.RegularCatState.Chasing:
 			case RegularCatAI.RegularCatState.Catching: return new Color(1f, 0.2f, 0.2f, 1f);
 			case RegularCatAI.RegularCatState.Searching: return new Color(1f, 0.55f, 0.1f, 0.9f);
+			case RegularCatAI.RegularCatState.AttackingDesk: return new Color(1f, 0.35f, 0.05f, 1f);
 			default: return new Color(0.7f, 0.7f, 0.7f, 0.6f);
 		}
 	}
@@ -887,7 +1118,10 @@ public class DebugOverlay : MonoBehaviour
 		{
 			case BossCatAI.BossState.Roar:
 			case BossCatAI.BossState.Chase:
-			case BossCatAI.BossState.Catch: return new Color(1f, 0.1f, 0.4f, 1f);
+			case BossCatAI.BossState.Catch:
+			case BossCatAI.BossState.DeskGrowl:
+			case BossCatAI.BossState.DeskWindUp:
+			case BossCatAI.BossState.DeskSlam: return new Color(1f, 0.1f, 0.4f, 1f);
 			case BossCatAI.BossState.Sniff:
 			case BossCatAI.BossState.Track: return new Color(0.9f, 0.4f, 1f, 1f);
 			case BossCatAI.BossState.Patrol: return new Color(0.6f, 0.6f, 1f, 0.9f);

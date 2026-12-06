@@ -10,6 +10,9 @@ using UnityEngine.Serialization;
 //   Track --reached the player's position without seeing them--> Sniff
 //   Sniff / Patrol / Track --seen (mask rules)--> Chase
 //   Chase --reached the player--> Catch: game over (no lives against the boss)
+//   Chase / Track --the player is under a desk and the boss reached it--> desk slam:
+//     DeskGrowl (sniffs hard, "!" icon, growl: the cue to get out) --> DeskWindUp (rears up, jumps)
+//     --> DeskSlam (destroys the desk whatever its HP; player still under it = Catch) --> Sniff
 //
 // Mask rules: seen unmasked = instant chase. Putting the mask on in view = instant chase.
 // Masked in view = the boss stops and stares while suspicion builds (slower if the player is frozen);
@@ -25,7 +28,10 @@ public class BossCatAI : MonoBehaviour
 		Patrol,
 		Track,
 		Catch,
-		Stopped
+		Stopped,
+		DeskGrowl,
+		DeskWindUp,
+		DeskSlam
 	}
 
 	[Header("Detection")]
@@ -78,6 +84,20 @@ public class BossCatAI : MonoBehaviour
 	[Tooltip("Distance to the player's position that counts as 'reached it' while tracking.")]
 	public float reachPlayerDistance = 1.2f;
 
+	[Header("Desk slam (player hiding under a desk)")]
+	[Tooltip("Distance from the desk's edge at which the boss stops and starts the slam warning.")]
+	public float slamRange = 1.5f;
+	[Tooltip("Suspicion: the boss sniffs hard and growls at the desk. The player's cue to get out.")]
+	public float slamWarningDuration = 1.5f;
+	[Tooltip("Wind-up: it rears up and jumps. The last chance to slip out.")]
+	public float slamWindUpDuration = 0.8f;
+	[Tooltip("Seconds after the slam before the boss sniffs around for the scent.")]
+	public float slamRecoverDuration = 0.8f;
+	[Tooltip("Camera shake (degrees) for a player right next to the slam; it fades out over slamShakeRange.")]
+	public float slamShakeStrength = 3f;
+	public float slamShakeDuration = 0.5f;
+	public float slamShakeRange = 15f;
+
 	[Header("Icons (world space, use Billboard)")]
 	public GameObject chaseIcon;
 	[Tooltip("Shown while sniffing and tracking the scent.")]
@@ -91,6 +111,10 @@ public class BossCatAI : MonoBehaviour
 	[Tooltip("Played while sniffing, and repeatedly while tracking. 3D: louder as the boss gets closer.")]
 	public AudioClip sniffClip;
 	public AudioClip catchClip;
+	[Tooltip("Low growl at the start of the desk slam warning.")]
+	public AudioClip growlClip;
+	[Tooltip("The slam itself (the desk's own break sound plays as well).")]
+	public AudioClip slamClip;
 	public float trackSniffInterval = 1.6f;
 	public float sniffHearingDistance = 25f;
 
@@ -101,6 +125,8 @@ public class BossCatAI : MonoBehaviour
 	private static readonly int RoarHash = Animator.StringToHash("Roar");
 	private static readonly int SniffHash = Animator.StringToHash("Sniff");
 	private static readonly int CatchHash = Animator.StringToHash("Catch");
+	private static readonly int GrowlHash = Animator.StringToHash("Growl");
+	private static readonly int SlamHash = Animator.StringToHash("Slam");
 
 	private Transform player;
 	private PlayerController playerController;
@@ -139,6 +165,11 @@ public class BossCatAI : MonoBehaviour
 
 	// Catch
 	private float lungeTimer;
+
+	// Desk slam
+	private Desk slamDesk;
+	private Vector3 slamPoint;
+	public Desk SlamDesk => slamDesk;
 
 	// Audio
 	private AudioSource voiceSource;
@@ -229,6 +260,18 @@ public class BossCatAI : MonoBehaviour
 
 			case BossState.Catch:
 				HandleCatch();
+				break;
+
+			case BossState.DeskGrowl:
+				HandleDeskGrowl();
+				break;
+
+			case BossState.DeskWindUp:
+				HandleDeskWindUp();
+				break;
+
+			case BossState.DeskSlam:
+				HandleDeskSlam();
 				break;
 		}
 
@@ -335,11 +378,17 @@ public class BossCatAI : MonoBehaviour
 			headingToLastSeen = false;
 			lastSeenPosition = player.position;
 
+			// Hiding under a desk: go to the desk and slam it.
+			Desk desk = Desk.Under(player.position);
+			if (TryStartDeskSlam(desk))
+				return;
+
 			repathTimer -= Time.deltaTime;
 			if (repathTimer <= 0f)
 			{
 				repathTimer = repathInterval;
-				patrol.MoveTo(lastSeenPosition, chaseSpeed);
+				Vector3 target = desk != null ? desk.ClosestEdgePoint(transform.position, 0.6f) : lastSeenPosition;
+				patrol.MoveTo(target, chaseSpeed);
 			}
 		}
 		else
@@ -390,6 +439,10 @@ public class BossCatAI : MonoBehaviour
 		toPlayer.y = 0f;
 
 		if (toPlayer.magnitude > catchRange || vertical > 2f)
+			return false;
+
+		// Under a desk the player is safe until the boss slams it.
+		if (Desk.Under(player.position) != null)
 			return false;
 
 		// No catching through walls.
@@ -524,6 +577,10 @@ public class BossCatAI : MonoBehaviour
 			patrol.MoveTo(target.position, trackSpeed);
 		}
 
+		// The smell led it to a desk the player is hiding under: slam it.
+		if (TryStartDeskSlam(Desk.Under(player.position)))
+			return;
+
 		// Reached the player's position without seeing them: sniff around here.
 		if (FlatDistance(transform.position, player.position) <= reachPlayerDistance)
 		{
@@ -544,6 +601,135 @@ public class BossCatAI : MonoBehaviour
 			scentCursorTime = trackTargetTime;
 			repathTimer = 0f;
 		}
+	}
+
+	// ================= DESK SLAM =================
+	// The boss destroys a desk in one slam, whatever its HP, but always warns first.
+	// Once started it commits: if the player slips out during the warning, it still slams.
+	bool TryStartDeskSlam(Desk desk)
+	{
+		if (desk == null || desk.FlatDistanceTo(transform.position) > slamRange)
+			return false;
+
+		EnterDeskGrowl(desk);
+		return true;
+	}
+
+	// 1. Suspicion: stops at the desk, sniffs hard, "!" icon, low growl.
+	void EnterDeskGrowl(Desk desk)
+	{
+		SetState(BossState.DeskGrowl);
+		slamDesk = desk;
+		suspicion = 0f;
+		stateTimer = slamWarningDuration;
+		sniffSoundTimer = 0f;
+		patrol.Stop();
+
+		PlayVoice(growlClip);
+		TriggerAnimation(GrowlHash);
+		Debug.Log("[BossCatAI] Smells the player under a desk...");
+	}
+
+	void HandleDeskGrowl()
+	{
+		if (!SlamDeskIntact())
+			return;
+
+		patrol.FaceDirection(slamDesk.FloorCenter - transform.position, turnSpeed);
+
+		sniffSoundTimer -= Time.deltaTime;
+		if (sniffSoundTimer <= 0f)
+		{
+			sniffSoundTimer = 0.5f;
+			PlaySniff();
+		}
+
+		stateTimer -= Time.deltaTime;
+		if (stateTimer <= 0f)
+			EnterDeskWindUp();
+	}
+
+	// 2. Wind-up: rears up and jumps. The last chance to slip out.
+	void EnterDeskWindUp()
+	{
+		SetState(BossState.DeskWindUp);
+		stateTimer = slamWindUpDuration;
+		TriggerAnimation(SlamHash);
+	}
+
+	void HandleDeskWindUp()
+	{
+		if (!SlamDeskIntact())
+			return;
+
+		patrol.FaceDirection(slamDesk.FloorCenter - transform.position, turnSpeed * 2f);
+
+		stateTimer -= Time.deltaTime;
+		if (stateTimer <= 0f)
+			EnterDeskSlam();
+	}
+
+	// 3. Slam: camera shake, crack, dust; the desk is gone. Player still under it = caught.
+	void EnterDeskSlam()
+	{
+		slamPoint = slamDesk.FloorCenter;
+
+		SetState(BossState.DeskSlam);
+		stateTimer = slamRecoverDuration;
+		lungeTimer = lungeTime;
+
+		slamDesk.Break();
+		bool caught = slamDesk.BrokeOnPlayer && !DebugCheats.GodMode;
+		slamDesk = null;
+		PlayVoice(slamClip);
+
+		float distance = Vector3.Distance(player.position, slamPoint);
+		float strength = slamShakeStrength * Mathf.Clamp01(1f - distance / Mathf.Max(slamShakeRange, 0.01f));
+		if (strength > 0.05f)
+			playerController.ShakeCamera(strength, slamShakeDuration);
+
+		Debug.Log(caught ? "[BossCatAI] SLAM! The player was still under the desk." : "[BossCatAI] SLAM! The desk was empty.");
+
+		if (caught)
+			EnterCatch();
+	}
+
+	void HandleDeskSlam()
+	{
+		// Lands where the desk was.
+		if (lungeTimer > 0f)
+		{
+			lungeTimer -= Time.deltaTime;
+			Vector3 toDesk = Flat(slamPoint - transform.position);
+			if (FlatDistance(slamPoint, transform.position) > 0.3f)
+				patrol.Agent.Move(toDesk.normalized * lungeSpeed * Time.deltaTime);
+		}
+
+		stateTimer -= Time.deltaTime;
+		if (stateTimer <= 0f)
+			EnterSniff();
+	}
+
+	// The desk disappeared before the slam (debug tools): just sniff around.
+	bool SlamDeskIntact()
+	{
+		if (slamDesk != null && !slamDesk.IsBroken)
+			return true;
+
+		slamDesk = null;
+		EnterSniff();
+		return false;
+	}
+
+	// Debug overlay: jump next to a desk and start the slam warning.
+	public void DebugSlamDesk(Desk desk)
+	{
+		if (player == null || desk == null || desk.IsBroken || state == BossState.Catch)
+			return;
+
+		if (patrol.TrySampleNavMesh(desk.ClosestEdgePoint(transform.position, 0.6f), out Vector3 spot))
+			patrol.Agent.Warp(spot);
+		EnterDeskGrowl(desk);
 	}
 
 	// ================= EVENTS =================
@@ -590,7 +776,8 @@ public class BossCatAI : MonoBehaviour
 
 	void UpdateIcons()
 	{
-		bool alert = state == BossState.Roar || state == BossState.Chase || state == BossState.Catch;
+		bool alert = state == BossState.Roar || state == BossState.Chase || state == BossState.Catch
+			|| state == BossState.DeskGrowl || state == BossState.DeskWindUp || state == BossState.DeskSlam;
 		bool suspicious = !alert && state != BossState.Stopped && suspicion > 0f;
 		bool sniffing = !suspicious && (state == BossState.Sniff || state == BossState.Track);
 
@@ -676,12 +863,30 @@ public class BossCatAI : MonoBehaviour
 			case BossState.Catch:
 				pitch += 18f;
 				break;
+			case BossState.DeskGrowl:
+				// Nose down at the desk, trembling with the growl.
+				pitch += 10f + Mathf.Sin(t * 22f) * 3f;
+				roll += Mathf.Sin(t * 31f) * 2f;
+				break;
+			case BossState.DeskWindUp:
+				// Rear up for the first 60%, then leap.
+				float w = Mathf.Clamp01(1f - stateTimer / Mathf.Max(slamWindUpDuration, 0.01f));
+				float rear = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(w / 0.6f));
+				float leap = w > 0.6f ? Mathf.Sin((w - 0.6f) / 0.4f * Mathf.PI * 0.5f) : 0f;
+				pitch -= 24f * rear - 10f * leap;
+				lift += 0.25f * rear + 0.6f * leap;
+				break;
+			case BossState.DeskSlam:
+				pitch += 22f;
+				break;
 		}
 
 		if (staring)
 			roll += 8f;
 
-		float blend = 1f - Mathf.Exp(-12f * Time.deltaTime);
+		// The slam lands hard: snap down instead of easing.
+		float blendRate = state == BossState.DeskSlam ? 30f : 12f;
+		float blend = 1f - Mathf.Exp(-blendRate * Time.deltaTime);
 		modelEuler = Vector3.Lerp(modelEuler, new Vector3(pitch, 0f, roll), blend);
 		modelLift = Mathf.Lerp(modelLift, lift, blend);
 

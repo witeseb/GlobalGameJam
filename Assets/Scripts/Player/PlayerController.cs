@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class PlayerController : MonoBehaviour
@@ -95,7 +96,13 @@ public class PlayerController : MonoBehaviour
 	public bool IsDashing => _dashTimer > 0f;
 	public bool IsFrozen { get; private set; }
 	public float CurrentStamina { get; private set; }
-	public bool ControlEnabled { get; private set; } = true;
+	// Input works only while control is enabled (gameplay: catches) and no screen blocks it.
+	public bool ControlEnabled => _controlEnabled && _controlBlockers.Count == 0;
+
+	private bool _controlEnabled = true;
+	// Screens that take input (menus, the debug overlay). Each adds and removes only its own
+	// block, so they can't switch control back on behind each other's back.
+	private readonly HashSet<object> _controlBlockers = new HashSet<object>();
 
 	private Vector3 _horizontalVelocity;
 	private float _verticalVelocity;
@@ -332,13 +339,24 @@ public class PlayerController : MonoBehaviour
 	// Used while the player is caught: input is ignored but gravity still applies.
 	public void SetControlEnabled(bool value)
 	{
-		ControlEnabled = value;
-		if (!value)
-		{
-			_horizontalVelocity = Vector3.zero;
-			_dashTimer = 0f;
-			IsSprinting = false;
-		}
+		_controlEnabled = value;
+		if (!ControlEnabled)
+			StopMotion();
+	}
+
+	// Menus and debug tools: block or unblock input on behalf of owner.
+	public void SetControlBlocked(object owner, bool blocked)
+	{
+		bool changed = blocked ? _controlBlockers.Add(owner) : _controlBlockers.Remove(owner);
+		if (changed && !ControlEnabled)
+			StopMotion();
+	}
+
+	void StopMotion()
+	{
+		_horizontalVelocity = Vector3.zero;
+		_dashTimer = 0f;
+		IsSprinting = false;
 	}
 
 	// Moves the player instantly (CharacterController must be off while teleporting)

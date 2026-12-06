@@ -5,6 +5,9 @@ using UnityEngine;
 //   Idle (patrol) --seen--> Confused (strikes) / Chasing
 //   Chasing --lost sight--> Searching --nothing found--> Idle
 //   Chasing --reached player--> Catching (player loses a life) --> Idle
+//   Chasing --player hid under a desk--> AttackingDesk (scratches it until it breaks)
+//   AttackingDesk --desk broke--> startled for breakRecoverTime --> Chasing (sees the player) / Searching
+//   AttackingDesk --saw the player slip out--> Chasing
 //   Any --escape phase starts--> Fleeing (runs from the player, removed once out of sight)
 public class RegularCatAI : MonoBehaviour
 {
@@ -15,7 +18,8 @@ public class RegularCatAI : MonoBehaviour
         Chasing,
         Searching,
         Catching,
-        Fleeing
+        Fleeing,
+        AttackingDesk
     }
 
     [Header("Detection")]
@@ -52,6 +56,16 @@ public class RegularCatAI : MonoBehaviour
     public float lungeSpeed = 4f;
     public float lungeTime = 0.2f;
 
+    [Header("Desk attack (player hiding under a desk)")]
+    [Tooltip("Desk HP removed per scratch. With the desk's 100 HP: 8 every 0.8 s = 10 s per desk.")]
+    public float scratchDamage = 8f;
+    [Tooltip("Seconds between scratches (the first one comes after this delay too).")]
+    public float scratchInterval = 0.8f;
+    [Tooltip("Distance from the desk's edge at which the cat stops and scratches.")]
+    public float scratchRange = 0.8f;
+    [Tooltip("Seconds the cat stands startled after the desk breaks before it goes after the player. The player's head start to run.")]
+    public float breakRecoverTime = 1.5f;
+
     [Header("Search")]
     public float searchSpeed = 2.5f;
     [Tooltip("Random spots near the last known position the cat checks after reaching it.")]
@@ -68,6 +82,7 @@ public class RegularCatAI : MonoBehaviour
     public GameObject chaseIcon;
 
     private static readonly int CatchHash = Animator.StringToHash("Catch");
+    private static readonly int ScratchHash = Animator.StringToHash("Scratch");
 
     private Transform player;
     private PlayerController playerController;
@@ -97,6 +112,13 @@ public class RegularCatAI : MonoBehaviour
     // Catch
     private float catchTimer;
     private float lungeTimer;
+
+    // Desk attack
+    private Desk attackDesk;
+    private float scratchTimer;
+    private bool scratching;
+    private float breakRecoverTimer;
+    public Desk AttackDesk => attackDesk;
 
     // Flee (escape phase)
     private float fleeSpeed;
@@ -159,6 +181,10 @@ public class RegularCatAI : MonoBehaviour
 
             case RegularCatState.Fleeing:
                 HandleFleeing();
+                break;
+
+            case RegularCatState.AttackingDesk:
+                HandleAttackDesk();
                 break;
         }
 
@@ -255,7 +281,17 @@ public class RegularCatAI : MonoBehaviour
 
         // While seen (and briefly after) chase the real position; then only the last known one.
         if (seen || lostSightTimer < trackAfterLostSight)
+        {
             lastKnownPosition = player.position;
+
+            // It saw the player duck under a desk: it doesn't give up, it breaks the desk.
+            Desk desk = Desk.Under(player.position);
+            if (desk != null)
+            {
+                EnterAttackDesk(desk);
+                return;
+            }
+        }
 
         if (!seen && lostSightTimer >= loseSightTime)
         {
@@ -296,6 +332,10 @@ public class RegularCatAI : MonoBehaviour
         toPlayer.y = 0f;
 
         if (toPlayer.magnitude > catchRange || vertical > 1.5f)
+            return false;
+
+        // A desk protects the player until it breaks.
+        if (Desk.Under(player.position) != null)
             return false;
 
         // No catching through walls.
@@ -346,6 +386,126 @@ public class RegularCatAI : MonoBehaviour
             currentStrikes = 0;
             EnterIdle();
         }
+    }
+
+    // ================= ATTACK DESK =================
+    // The player is hiding under a desk the cat can't fit under: walk to the side nearest the
+    // player and scratch the desk until it breaks. Slow, so the player can slip out the far side.
+    void EnterAttackDesk(Desk desk)
+    {
+        state = RegularCatState.AttackingDesk;
+        attackDesk = desk;
+        scratching = false;
+        scratchTimer = scratchInterval;
+        breakRecoverTimer = 0f;
+        repathTimer = 0f;
+        unreachableTimer = 0f;
+        lastKnownPosition = player.position;
+
+        patrol.StopPatrol();
+        SetIcons(question: false, chase: true);
+    }
+
+    // Debug overlay: send this cat to scratch a desk.
+    public void DebugAttackDesk(Desk desk)
+    {
+        if (player != null && desk != null && state != RegularCatState.Fleeing && state != RegularCatState.Catching)
+            EnterAttackDesk(desk);
+    }
+
+    void HandleAttackDesk()
+    {
+        bool seen = vision.CanSeeTarget();
+
+        // The desk is gone (this cat, another cat or anything else broke it). The player survives
+        // the break: the cat stands startled for a moment, then chases (or searches), so the
+        // player gets a head start instead of being grabbed on the spot.
+        if (attackDesk == null || attackDesk.IsBroken)
+        {
+            if (!ReferenceEquals(attackDesk, null))
+            {
+                attackDesk = null;
+                scratching = false;
+                breakRecoverTimer = breakRecoverTime;
+                patrol.Stop();
+            }
+
+            breakRecoverTimer -= Time.deltaTime;
+            if (breakRecoverTimer > 0f)
+            {
+                if (seen)
+                    patrol.FaceDirection(player.position - transform.position, turnSpeed);
+                return;
+            }
+
+            if (seen)
+                TriggerChase();
+            else
+                EnterSearch();
+            return;
+        }
+
+        bool playerUnder = attackDesk.IsUnder(player.position);
+        if (playerUnder)
+        {
+            lastKnownPosition = player.position;
+        }
+        else if (seen)
+        {
+            // Saw the player slip out: after them (or after the next desk they ducked under).
+            Desk other = Desk.Under(player.position);
+            if (other != null)
+                EnterAttackDesk(other);
+            else
+                TriggerChase();
+            return;
+        }
+        // Otherwise the cat doesn't know they left, so it keeps clawing.
+
+        if (!scratching)
+        {
+            if (attackDesk.FlatDistanceTo(transform.position) <= scratchRange)
+            {
+                scratching = true;
+                patrol.Stop();
+                return;
+            }
+
+            repathTimer -= Time.deltaTime;
+            if (repathTimer <= 0f)
+            {
+                repathTimer = repathInterval;
+                Vector3 spot = attackDesk.ClosestEdgePoint(lastKnownPosition, 0.45f);
+                if (!patrol.MoveTo(spot, chaseSpeed))
+                {
+                    EnterSearch();
+                    return;
+                }
+            }
+
+            // Can't get next to the desk (blocked in): give up like any unreachable chase.
+            if (patrol.HasArrived)
+            {
+                unreachableTimer += Time.deltaTime;
+                if (unreachableTimer >= unreachableGiveUpTime)
+                    EnterSearch();
+            }
+            return;
+        }
+
+        Vector3 lookAt = playerUnder ? player.position : attackDesk.FloorCenter;
+        patrol.FaceDirection(lookAt - transform.position, turnSpeed);
+
+        scratchTimer -= Time.deltaTime;
+        if (scratchTimer > 0f)
+            return;
+        scratchTimer = scratchInterval;
+
+        Animator animator = patrol.Animator;
+        if (animator != null && HasParameter(animator, ScratchHash))
+            animator.SetTrigger(ScratchHash);
+
+        attackDesk.Damage(scratchDamage);
     }
 
     // ================= SEARCH =================
@@ -517,7 +677,7 @@ public class RegularCatAI : MonoBehaviour
     // instead of hunting the spot the player was teleported away from.
     void HandlePlayerCaught()
     {
-        if (state == RegularCatState.Chasing || state == RegularCatState.Searching)
+        if (state == RegularCatState.Chasing || state == RegularCatState.Searching || state == RegularCatState.AttackingDesk)
             EnterIdle();
     }
 
