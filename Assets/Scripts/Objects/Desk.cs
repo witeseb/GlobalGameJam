@@ -662,13 +662,47 @@ public class Desk : MonoBehaviour
 
 	static void DropToFloor(Transform t, float floorY)
 	{
-		var renderers = t.GetComponentsInChildren<Renderer>();
-		if (renderers.Length == 0)
+		// A floating pickup: measure where it really rests, not where it bobs to.
+		if (t.TryGetComponent(out PickupHighlight highlight))
+		{
+			highlight.ClearOffset();
+			Physics.SyncTransforms(); // collider bounds lag behind a moved transform until physics syncs
+		}
+
+		// Colliders give the physical shape; renderers can include effects (e.g. a glow halo).
+		Bounds b;
+		if (!TryGetBounds(t.GetComponentsInChildren<Collider>(), out b)
+			&& !TryGetBounds(t.GetComponentsInChildren<Renderer>(), out b))
 			return;
-		Bounds b = renderers[0].bounds;
-		foreach (var r in renderers)
-			b.Encapsulate(r.bounds);
 		t.position += Vector3.up * (floorY - b.min.y);
+	}
+
+	static bool TryGetBounds(Collider[] colliders, out Bounds bounds)
+	{
+		bounds = default;
+		bool any = false;
+		foreach (var c in colliders)
+		{
+			if (c == null || !c.enabled)
+				continue;
+			if (any) bounds.Encapsulate(c.bounds);
+			else { bounds = c.bounds; any = true; }
+		}
+		return any;
+	}
+
+	static bool TryGetBounds(Renderer[] renderers, out Bounds bounds)
+	{
+		bounds = default;
+		bool any = false;
+		foreach (var r in renderers)
+		{
+			if (r == null)
+				continue;
+			if (any) bounds.Encapsulate(r.bounds);
+			else { bounds = r.bounds; any = true; }
+		}
+		return any;
 	}
 
 	void SpawnBreakEffect()

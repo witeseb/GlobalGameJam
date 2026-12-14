@@ -12,8 +12,9 @@ GameObject:
   - component: {fileID: 982552313472410164}
   - component: {fileID: 2264946614975469902}
   - component: {fileID: 7337894722525444129}
+  - component: {fileID: 4698013492023469602}
   m_Layer: 8
-  m_Name: Smallcheese
+  m_Name: SmallCheese
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -118,6 +119,36 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: -8977084485837979234, guid: bccd6f96bdf96244cb2c9cf3306d46c0, type: 3}
+--- !u!114 &4698013492023469602
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3907011955089670691}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: eafc137fafe673f439f6c01802dcebf7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PickupHighlight
+  spinSpeed: 70
+  hoverHeight: 0.08
+  bobHeight: 0.05
+  bobFrequency: 0.5
+  glowColor: {r: 1, g: 0.78, b: 0.25, a: 1}
+  glowRenderers:
+  - {fileID: 5392151087705317786}
+  emissionMin: 0.25
+  emissionMax: 0.75
+  pulseFrequency: 0.7
+  haloMaterial: {fileID: 2100000, guid: 40064a7a465456c49a2af63f19252640, type: 2}
+  haloSize: 1
+  haloAlphaMin: 0.35
+  haloAlphaMax: 0.6
+  addLight: 1
+  lightRange: 1.6
+  lightIntensityMin: 0.5
+  lightIntensityMax: 1
 --- !u!1 &9222372927123629206
 GameObject:
   m_ObjectHideFlags: 0
@@ -184,7 +215,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: aadc4a6350e42464ba6da41f3302b4d8, type: 2}
+  - {fileID: 2100000, guid: 1280e98022e6cf849a3c9052a0087607, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0

@@ -227,16 +227,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::LevelGenerator
   seed: 0
   generateOnAwake: 1
-  gridWidth: 30
-  gridHeight: 30
+  gridWidth: 20
+  gridHeight: 20
   cellSize: 2.5
   layoutSettings:
-    roomCount: 10
+    roomCount: 7
     minRoomSize: {x: 2, y: 2}
     maxRoomSize: {x: 6, y: 5}
     roomSpacing: 2
     maxPlacementAttempts: 500
-    extraConnectionChance: 0.25
+    extraConnectionChance: 1
     turnCost: 0
     hallwayReuseCost: 0.5
     roomAdjacentPenalty: 1.5
@@ -339,13 +339,17 @@ MonoBehaviour:
   - prefab: {fileID: 5121739421145360867, guid: c6e223cd1fb22c54d824eb5ff03d536c, type: 3}
     weight: 1.6
     cornerChance: 0.5
+    maxPerRoom: 0
   - prefab: {fileID: 2697452973476159950, guid: 30ad7eead5298fe4d911ec2f044c9337, type: 3}
     weight: 1.1
     cornerChance: 0.7
+    maxPerRoom: 2
   - prefab: {fileID: 5658004853992811664, guid: 9c231895e9385fa47b9ae34c59f82240, type: 3}
     weight: 0.7
     cornerChance: 0.6
+    maxPerRoom: 0
   wallItemsPerPerimeterCell: 0.35
+  wallItemFrontClearance: 0.9
   cornerCounter: {fileID: 4260055933118519422, guid: 0bdbbd9684ca8054daf1a76629672297, type: 3}
   cornerCounterChance: 0.5
   tablePrefab: {fileID: 6029910224117318858, guid: d69947c65d587e44c8aab56f40eb2dc3, type: 3}

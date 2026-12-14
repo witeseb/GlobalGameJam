@@ -823,6 +823,10 @@ MonoBehaviour:
   catchDuration: 1.2
   lungeSpeed: 4
   lungeTime: 0.2
+  scratchDamage: 8
+  scratchInterval: 0.8
+  scratchRange: 0.8
+  breakRecoverTime: 1.5
   searchSpeed: 2.5
   searchPointCount: 2
   searchRadius: 4
@@ -1194,7 +1198,7 @@ Light:
   m_InnerSpotAngle: 32
   m_CookieSize2D: {x: 0.5, y: 0.5}
   m_Shadows:
-    m_Type: 2
+    m_Type: 1
     m_Resolution: -1
     m_CustomResolution: -1
     m_Strength: 1
@@ -1255,7 +1259,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
   m_UsePipelineSettings: 1
-  m_AdditionalLightsShadowResolutionTier: 2
+  m_AdditionalLightsShadowResolutionTier: 0
   m_CustomShadowLayers: 0
   m_LightCookieSize: {x: 1, y: 1}
   m_LightCookieOffset: {x: 0, y: 0}

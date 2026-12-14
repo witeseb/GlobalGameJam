@@ -3,7 +3,8 @@ using UnityEngine;
 
 // Furnishes one generated room at a time, following the layout patterns of the hand-built Level scene:
 // - Every furniture model faces +Z at yaw 0. Wall pieces (fridge, cabinets) stand with their back to a
-//   wall facing into the room, and often sit in a corner.
+//   wall facing into the room, and often sit in a corner. A strip of floor in front of each stays free, so
+//   no piece faces into another; each item can have a per-room limit (e.g. at most 2 fridges).
 // - TableB (corner counter) sits in a corner: yaw 0 fills the (+X,+Z) corner, each +90 moves it clockwise.
 // - TableA sits in the middle of medium/large rooms with chairs on both long sides facing it.
 // - Cupboard is a kitchen island in large rooms.
@@ -20,6 +21,8 @@ public class RoomFurnisher : MonoBehaviour
 		[Min(0f)] public float weight = 1f;
 		[Range(0f, 1f), Tooltip("Chance to push it into a corner instead of a random spot along the wall.")]
 		public float cornerChance = 0.5f;
+		[Min(0), Tooltip("Most of this item in one room. 0 = no limit.")]
+		public int maxPerRoom = 0;
 	}
 
 	public struct Door
@@ -44,6 +47,8 @@ public class RoomFurnisher : MonoBehaviour
 	[SerializeField] private List<WallItem> wallItems = new List<WallItem>();
 	[Tooltip("Wall pieces attempted per room-perimeter cell.")]
 	[SerializeField, Min(0f)] private float wallItemsPerPerimeterCell = 0.35f;
+	[Tooltip("Depth kept free in front of each wall piece, so its front (fridge door, cabinet doors) never faces into other furniture.")]
+	[SerializeField, Min(0f)] private float wallItemFrontClearance = 0.9f;
 
 	[Header("Corner counter")]
 	[SerializeField] private GameObject cornerCounter;
@@ -100,6 +105,7 @@ public class RoomFurnisher : MonoBehaviour
 	Request req;
 	RoomOccupancy occ;
 	readonly List<Vector2> mustConnect = new List<Vector2>();
+	readonly List<int> wallItemCounts = new List<int>(); // per wallItems index, this room
 	int clearanceCells;
 
 	// Places furniture in one room. Returns free floor spots (world) that are reachable from the doorways.
@@ -123,11 +129,22 @@ public class RoomFurnisher : MonoBehaviour
 		if (cornerCounter != null && req.rng.Chance(cornerCounterChance))
 			PlaceCornerCounter();
 
+		wallItemCounts.Clear();
+		foreach (var _ in wallItems)
+			wallItemCounts.Add(0);
 		int target = Mathf.RoundToInt((cellsX + cellsZ) * 2 * wallItemsPerPerimeterCell);
 		int placed = 0;
 		for (int attempt = 0; attempt < target * 6 && placed < target; attempt++)
-			if (TryPlaceWallItem())
+		{
+			int index = PickWallItem();
+			if (index < 0)
+				break; // every item is at its room limit
+			if (TryPlaceWallItem(wallItems[index]))
+			{
+				wallItemCounts[index]++;
 				placed++;
+			}
+		}
 
 		// Ingredients go on last, once all of this room's furniture is in.
 		decorator.Decorate(decorHosts, req.decorationRng ?? req.rng, req.parent);
@@ -243,12 +260,8 @@ public class RoomFurnisher : MonoBehaviour
 	}
 
 	// ================= WALL ITEMS =================
-	bool TryPlaceWallItem()
+	bool TryPlaceWallItem(WallItem item)
 	{
-		var item = PickWallItem();
-		if (item == null)
-			return false;
-
 		var area = occ.area;
 		// Pick a wall weighted by its length. Inward normals: S(+Z), N(-Z), W(+X), E(-X).
 		float total = (area.width + area.height) * 2f;
@@ -282,24 +295,43 @@ public class RoomFurnisher : MonoBehaviour
 		else
 			center = new Vector2(inward.x > 0f ? area.xMin + depth * 0.5f : area.xMax - depth * 0.5f, alongCenter);
 
-		return TryPlace(new List<Piece> { PieceAtBoundsCenter(item.prefab, yaw, center) });
+		// Its front must face open floor, and that floor stays open for the pieces placed after it.
+		Vector2 frontSize = wallAlongX ? new Vector2(along, wallItemFrontClearance) : new Vector2(wallItemFrontClearance, along);
+		Vector2 frontCenter = center + inward * ((depth + wallItemFrontClearance) * 0.5f);
+		var front = new Rect(frontCenter - frontSize * 0.5f, frontSize);
+		if (!occ.IsFree(front))
+			return false;
+
+		if (!TryPlace(new List<Piece> { PieceAtBoundsCenter(item.prefab, yaw, center) }))
+			return false;
+		occ.Reserve(front);
+		return true;
 	}
 
-	WallItem PickWallItem()
+	// Weighted pick among the items still under their per-room limit; -1 if none is left.
+	int PickWallItem()
 	{
 		float total = 0f;
-		foreach (var w in wallItems)
-			if (w.prefab != null) total += w.weight;
+		for (int i = 0; i < wallItems.Count; i++)
+			if (CanUseWallItem(i)) total += wallItems[i].weight;
 		if (total <= 0f)
-			return null;
+			return -1;
 
 		float r = (float)req.rng.NextDouble() * total;
-		foreach (var w in wallItems)
+		int last = -1;
+		for (int i = 0; i < wallItems.Count; i++)
 		{
-			if (w.prefab == null) continue;
-			if ((r -= w.weight) <= 0f) return w;
+			if (!CanUseWallItem(i)) continue;
+			last = i;
+			if ((r -= wallItems[i].weight) <= 0f) return i;
 		}
-		return null;
+		return last; // float rounding
+	}
+
+	bool CanUseWallItem(int i)
+	{
+		var w = wallItems[i];
+		return w.prefab != null && w.weight > 0f && (w.maxPerRoom <= 0 || wallItemCounts[i] < w.maxPerRoom);
 	}
 
 	// Furniture faces +Z at yaw 0; this yaw makes it face the given direction (back to the opposite wall).

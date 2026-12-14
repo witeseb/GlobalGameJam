@@ -46,6 +46,18 @@ public sealed class RoomOccupancy
 		return true;
 	}
 
+	// True if no furniture covers any part of r (reserved cells don't count; r is clamped to the area).
+	public bool IsFree(Rect r)
+	{
+		if (!Range(r, true, out int x0, out int y0, out int x1, out int y1))
+			return true;
+		for (int y = y0; y <= y1; y++)
+			for (int x = x0; x <= x1; x++)
+				if (occupied[y * w + x])
+					return false;
+		return true;
+	}
+
 	public void Mark(Rect r) => Fill(occupied, r);
 	public void Reserve(Rect r) => Fill(reserved, r);
 
