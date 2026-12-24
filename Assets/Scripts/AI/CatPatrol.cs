@@ -74,6 +74,7 @@ public class CatPatrol : MonoBehaviour
     public Animator Animator => animator;
     public bool IsPatrolling { get; private set; } = true;
     public IReadOnlyList<PatrolWaypoint> Territory => territory;
+    public bool IsLookingAround => IsPatrolling && isWaiting && lookAroundWhileWaiting;
 
     public bool HasArrived =>
         agent.isOnNavMesh &&

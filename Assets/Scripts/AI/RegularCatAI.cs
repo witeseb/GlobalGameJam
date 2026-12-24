@@ -29,6 +29,8 @@ public class RegularCatAI : MonoBehaviour
     public float frozenDetectionMultiplier = 0.35f;
     [Tooltip("Detection speed multiplier while searching (the cat is on alert).")]
     public float searchDetectionMultiplier = 2f;
+    [Tooltip("Detection speed multiplier while the player is inside the cat's awareness circle (VisionSensor).")]
+    public float closeDetectionMultiplier = 3f;
 
     [Header("Strike System")]
     public int maxStrikes = 3;
@@ -120,6 +122,15 @@ public class RegularCatAI : MonoBehaviour
     private float breakRecoverTimer;
     public Desk AttackDesk => attackDesk;
 
+    // Read by RegularCatAnimator
+    public Vector3 LastKnownPosition => lastKnownPosition;
+    public bool IsLookingAround => state == RegularCatState.Searching && lookTimer > 0f;
+    public bool IsScratching => state == RegularCatState.AttackingDesk && scratching;
+    // 0..1 toward the next scratch; it lands (and damages the desk) as this drops back to 0.
+    public float ScratchProgress => IsScratching ? Mathf.Clamp01(1f - scratchTimer / Mathf.Max(scratchInterval, 0.01f)) : 0f;
+    // The desk just broke and the cat is still recovering.
+    public bool IsStartled => state == RegularCatState.AttackingDesk && breakRecoverTimer > 0f;
+
     // Flee (escape phase)
     private float fleeSpeed;
     private float fleeTimer;
@@ -210,6 +221,8 @@ public class RegularCatAI : MonoBehaviour
         if (!playerMask.IsMasked)
         {
             float rate = playerController.IsFrozen ? frozenDetectionMultiplier : 1f;
+            if (vision.TargetIsClose)
+                rate *= closeDetectionMultiplier;
             detectionTimer += Time.deltaTime * rate * alertMultiplier;
             if (detectionTimer >= unmaskedDetectionDelay)
                 TriggerChase();

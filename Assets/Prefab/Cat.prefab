@@ -769,6 +769,7 @@ GameObject:
   - component: {fileID: 2316724779328011766}
   - component: {fileID: 3256505684427102666}
   - component: {fileID: 3745768266457737480}
+  - component: {fileID: 1337905899341953065}
   m_Layer: 0
   m_Name: Cat
   m_TagString: Untagged
@@ -811,6 +812,7 @@ MonoBehaviour:
   unmaskedDetectionDelay: 1
   frozenDetectionMultiplier: 0.35
   searchDetectionMultiplier: 2
+  closeDetectionMultiplier: 3
   maxStrikes: 3
   currentStrikes: 0
   confusedDuration: 2
@@ -850,6 +852,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::VisionSensor
   viewRadius: 6
   viewAngle: 120
+  awarenessRadius: 2.5
+  awarenessBlindAngle: 120
   targetMask:
     serializedVersion: 2
     m_Bits: 64
@@ -924,6 +928,24 @@ MonoBehaviour:
   m_IgnoreFromBuild: 1
   m_ApplyToChildren: 1
   m_AffectedAgents: ffffffff
+--- !u!114 &1337905899341953065
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4275621530950203659}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e4a7b4e2fa2acc644982d60787537f39, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RegularCatAnimator
+  model: {fileID: 8587114957058307178}
+  blendTime: 0.2
+  moveBlendTime: 0.2
+  walkClipSpeed: 1.1
+  maxWalkClipRate: 2.3
+  runStride: 1.45
 --- !u!1 &4500242260394044764
 GameObject:
   m_ObjectHideFlags: 0

@@ -11,6 +11,7 @@ using UnityEngine;
 // 5. LevelPopulator       - spawn points, patrol waypoints and cat spawn points.
 // 6. NavMesh bake, then static batching.
 // Runs before the spawn scripts' Awake, so their containers are already filled.
+// Editor/LevelGeneratorEditor previews the layout in the Inspector and Scene view, from the same PlanLayout.
 [DefaultExecutionOrder(-100)]
 public class LevelGenerator : MonoBehaviour
 {
@@ -20,9 +21,10 @@ public class LevelGenerator : MonoBehaviour
 	[SerializeField] private bool generateOnAwake = true;
 
 	[Header("Grid")]
-	[SerializeField, Min(4)] private int gridWidth = 30;
-	[SerializeField, Min(4)] private int gridHeight = 30;
-	[SerializeField] private float cellSize = 2.5f;
+	[SerializeField, Range(MinGridCells, MaxGridCells), Tooltip("Cells along X.")] private int gridWidth = 30;
+	[SerializeField, Range(MinGridCells, MaxGridCells), Tooltip("Cells along Z.")] private int gridHeight = 30;
+	[SerializeField, Min(0.5f), Tooltip("Metres per cell. One cell is one floor tile, so this must match the size of the tile and hallway prefabs. To resize the level, change the grid or the room sizes instead.")]
+	private float cellSize = 2.5f;
 
 	[SerializeField] private LayoutPlanner.Settings layoutSettings = new LayoutPlanner.Settings();
 	[SerializeField] private LevelGeometryBuilder.Settings geometrySettings = new LevelGeometryBuilder.Settings();
@@ -36,11 +38,14 @@ public class LevelGenerator : MonoBehaviour
 	[Tooltip("Rebuilt after every Generate() so cats can path through the new layout. Set it to collect Physics Colliders from this object's children.")]
 	[SerializeField] private NavMeshSurface navMeshSurface;
 
+	public const int MinGridCells = 4;
+	public const int MaxGridCells = 100;
 	const string GeneratedRootName = "Generated";
 
 	public LevelLayout Layout { get; private set; }
 	public KeyRooms KeyRooms { get; private set; }
 	public int LastSeed { get; private set; }
+	public bool HasGeneratedLevel => transform.Find(GeneratedRootName) != null;
 
 	void Awake()
 	{
@@ -48,22 +53,23 @@ public class LevelGenerator : MonoBehaviour
 			Generate();
 	}
 
+	void OnValidate() => layoutSettings.Validate();
+
 	// ================= GENERATE =================
 	[ContextMenu("Generate")]
-	public void Generate()
+	public void Generate() => Generate(seed != 0 ? seed : System.Environment.TickCount);
+
+	public void Generate(int withSeed)
 	{
 		Clear();
 
-		LastSeed = seed != 0 ? seed : System.Environment.TickCount;
+		LastSeed = withSeed;
 		var rng = new System.Random(LastSeed);
-
-		Layout = new LevelLayout(gridWidth, gridHeight, cellSize, transform.position);
-		LayoutPlanner.Plan(Layout, layoutSettings, rng);
+		(Layout, KeyRooms) = PlanLayout(rng);
 
 		var root = GenerationUtils.CreateChild(transform, GeneratedRootName);
 		var built = LevelGeometryBuilder.Build(Layout, geometrySettings, root);
 
-		KeyRooms = KeyRooms.Choose(Layout, rng);
 		var freeSpots = FurnishRooms(built, rng);
 		LevelPopulator.Populate(Layout, KeyRooms, freeSpots, populationSettings, rng, transform);
 
@@ -73,8 +79,21 @@ public class LevelGenerator : MonoBehaviour
 			StaticBatchingUtility.Combine(root.gameObject);
 
 		Debug.Log($"[LevelGenerator] seed {LastSeed}: {Layout.Rooms.Count}/{layoutSettings.roomCount} rooms, {Layout.Connections.Count} connections, {Layout.DoorwayCount} doorways");
+		if (Layout.Rooms.Count < layoutSettings.roomCount)
+			Debug.LogWarning($"[LevelGenerator] Only fit {Layout.Rooms.Count}/{layoutSettings.roomCount} rooms. Increase the grid size or reduce room size/spacing.");
 		if (KeyRooms != null && KeyRooms.UnreachableRooms > 0)
 			Debug.LogWarning($"[LevelGenerator] {KeyRooms.UnreachableRooms} room(s) are not reachable from the start room.");
+	}
+
+	// The rooms, hallways and key rooms a seed gives with the current settings. Data only, no GameObjects:
+	// Generate() builds exactly this layout, and the editor preview draws it.
+	public (LevelLayout layout, KeyRooms keyRooms) PlanLayout(int withSeed) => PlanLayout(new System.Random(withSeed));
+
+	(LevelLayout, KeyRooms) PlanLayout(System.Random rng)
+	{
+		var layout = new LevelLayout(gridWidth, gridHeight, cellSize, transform.position);
+		LayoutPlanner.Plan(layout, layoutSettings, rng);
+		return (layout, KeyRooms.Choose(layout, rng));
 	}
 
 	[ContextMenu("Clear")]
@@ -162,34 +181,5 @@ public class LevelGenerator : MonoBehaviour
 		// file to binary. It is rebuilt on every Generate() anyway.
 		if (navMeshSurface.navMeshData != null)
 			navMeshSurface.navMeshData.hideFlags = HideFlags.DontSave;
-	}
-
-	// ================= DEBUG =================
-	void OnDrawGizmosSelected()
-	{
-		Vector3 origin = transform.position;
-		Gizmos.color = new Color(1f, 1f, 1f, 0.25f);
-		var size = new Vector3(gridWidth * cellSize, 0f, gridHeight * cellSize);
-		Gizmos.DrawWireCube(origin + size * 0.5f, size);
-
-		if (Layout == null)
-			return;
-
-		foreach (var r in Layout.Rooms)
-		{
-			Gizmos.color = KeyRooms == null ? Color.cyan
-				: r == KeyRooms.Start ? Color.blue
-				: r == KeyRooms.Exit ? Color.green
-				: r == KeyRooms.Cheese ? Color.yellow
-				: Color.cyan;
-			Vector2 c = r.rect.center;
-			Gizmos.DrawWireCube(Layout.origin + new Vector3(c.x * cellSize, 0.1f, c.y * cellSize),
-				new Vector3(r.rect.width * cellSize, 0.2f, r.rect.height * cellSize));
-		}
-
-		Gizmos.color = Color.magenta;
-		foreach (var c in Layout.Connections)
-			Gizmos.DrawLine(Layout.CellToWorld(Layout.Rooms[c.x].Center) + Vector3.up * 0.2f,
-				Layout.CellToWorld(Layout.Rooms[c.y].Center) + Vector3.up * 0.2f);
 	}
 }

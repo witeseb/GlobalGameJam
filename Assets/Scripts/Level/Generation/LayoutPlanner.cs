@@ -13,7 +13,9 @@ public sealed class LayoutPlanner
 	{
 		[Header("Rooms")]
 		[Min(1)] public int roomCount = 8;
+		[Tooltip("Smallest room, in cells (X, Z).")]
 		public Vector2Int minRoomSize = new Vector2Int(2, 2);
+		[Tooltip("Largest room, in cells (X, Z).")]
 		public Vector2Int maxRoomSize = new Vector2Int(6, 5);
 		[Min(1), Tooltip("Empty cells kept between rooms, leaving space for hallways.")]
 		public int roomSpacing = 2;
@@ -30,6 +32,13 @@ public sealed class LayoutPlanner
 		public float roomAdjacentPenalty = 1.5f;
 		[Min(0f), Tooltip("Extra cost for a new hallway cell running right next to an existing hallway.")]
 		public float parallelHallwayPenalty = 1f;
+
+		// Keeps the room size range usable while it is being edited.
+		public void Validate()
+		{
+			minRoomSize = Vector2Int.Max(minRoomSize, Vector2Int.one);
+			maxRoomSize = Vector2Int.Max(maxRoomSize, minRoomSize);
+		}
 	}
 
 	const float EndpointRoomStep = 0.2f; // cheapest step (inside a connected room); keeps the A* heuristic admissible
@@ -77,9 +86,6 @@ public sealed class LayoutPlanner
 			if (FitsWithSpacing(rect))
 				layout.AddRoom(rect);
 		}
-
-		if (layout.Rooms.Count < s.roomCount)
-			Debug.LogWarning($"[LevelGenerator] Only fit {layout.Rooms.Count}/{s.roomCount} rooms. Increase the grid size or reduce room size/spacing.");
 	}
 
 	bool FitsWithSpacing(RectInt rect)
@@ -159,10 +165,7 @@ public sealed class LayoutPlanner
 		{
 			var path = FindPath(layout.Rooms[c.x], layout.Rooms[c.y]);
 			if (path == null)
-			{
-				Debug.LogWarning($"[LevelGenerator] No path between room {c.x} and room {c.y}");
-				continue;
-			}
+				continue; // KeyRooms.UnreachableRooms reports rooms this cuts off
 
 			foreach (var cell in path)
 				layout.MarkHallway(cell);

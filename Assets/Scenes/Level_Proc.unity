@@ -459,6 +459,7 @@ MonoBehaviour:
     crateFillers:
     - {fileID: 4123661774461542333, guid: 028e55e0a96bff6488510d62ef417171, type: 3}
     - {fileID: 1857326889125797589, guid: 0bc587d823ef0fb42a134ec57bc30173, type: 3}
+    - {fileID: 8274965923317562117, guid: 8585d96d604a7604cbfaba970fdc0f74, type: 3}
     crateFillChance: 0.6
     ingredientsOnTable: {x: 5, y: 10}
     ingredientsOnCornerCounter: {x: 6, y: 12}

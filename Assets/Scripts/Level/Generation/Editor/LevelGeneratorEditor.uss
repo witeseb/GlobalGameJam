@@ -1,0 +1,54 @@
+.level-map {
+    height: 320px;
+    margin-top: 4px;
+}
+
+.level-map-info {
+    margin: 4px 0;
+    min-height: 16px;
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.level-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.level-row > .unity-button {
+    flex-grow: 1;
+}
+
+.level-row > .unity-integer-field {
+    flex-grow: 2;
+}
+
+.level-section {
+    margin-top: 10px;
+    -unity-font-style: bold;
+}
+
+.level-text {
+    margin: 2px 3px;
+    white-space: normal;
+}
+
+.level-scale {
+    flex-direction: row;
+    justify-content: space-around;
+    align-items: flex-end;
+    margin: 8px 0;
+}
+
+.level-scale__item {
+    align-items: center;
+}
+
+.level-scale__label {
+    margin-top: 3px;
+    -unity-text-align: upper-center;
+}
+
+.level-hidden {
+    display: none;
+}

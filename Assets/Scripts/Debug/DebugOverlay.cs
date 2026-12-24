@@ -226,6 +226,9 @@ public class DebugOverlay : MonoBehaviour
 			agent.isStopped = frozen;
 		foreach (var animator in go.GetComponentsInChildren<Animator>())
 			animator.speed = frozen ? 0f : 1f;
+		var catAnimator = go.GetComponent<CatAnimator>();
+		if (catAnimator != null)
+			catAnimator.Paused = frozen;
 	}
 
 	// ================= ACTIONS =================
@@ -993,19 +996,10 @@ public class DebugOverlay : MonoBehaviour
 		{
 			Vector3 origin = vision.transform.position;
 			float yaw = vision.transform.eulerAngles.y;
-			float half = vision.viewAngle * 0.5f;
-			const int segments = 20;
-
-			Vector3 prev = origin + DirFromYaw(yaw - half) * vision.viewRadius;
-			Line(origin, prev, color);
-			for (int i = 1; i <= segments; i++)
-			{
-				float a = yaw - half + vision.viewAngle * i / segments;
-				Vector3 next = origin + DirFromYaw(a) * vision.viewRadius;
-				Line(prev, next, color);
-				prev = next;
-			}
-			Line(origin, prev, color);
+			DrawSector(origin, yaw, vision.viewAngle, vision.viewRadius, color);
+			// Close awareness circle, open at the back.
+			if (vision.awarenessRadius > 0f)
+				DrawSector(origin, yaw, 360f - vision.awarenessBlindAngle, vision.awarenessRadius, new Color(1f, 0.5f, 0f));
 
 			if (vision.CurrentTarget != null)
 				Line(origin, vision.CurrentTarget.position, Color.red);
@@ -1020,6 +1014,20 @@ public class DebugOverlay : MonoBehaviour
 		}
 
 		labels.Add(new Label { world = cat.position + Vector3.up * 1.6f, text = text });
+	}
+
+	void DrawSector(Vector3 origin, float yaw, float angle, float radius, Color color)
+	{
+		const int segments = 20;
+		Vector3 prev = origin + DirFromYaw(yaw - angle * 0.5f) * radius;
+		Line(origin, prev, color);
+		for (int i = 1; i <= segments; i++)
+		{
+			Vector3 next = origin + DirFromYaw(yaw - angle * 0.5f + angle * i / segments) * radius;
+			Line(prev, next, color);
+			prev = next;
+		}
+		Line(origin, prev, color);
 	}
 
 	void DrawScent()

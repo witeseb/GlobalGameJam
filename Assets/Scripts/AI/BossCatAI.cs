@@ -118,10 +118,6 @@ public class BossCatAI : MonoBehaviour
 	public float trackSniffInterval = 1.6f;
 	public float sniffHearingDistance = 25f;
 
-	[Header("Procedural motion (until the model is rigged)")]
-	[Tooltip("Model child to tilt and bob. Leave empty to disable.")]
-	public Transform model;
-
 	private static readonly int RoarHash = Animator.StringToHash("Roar");
 	private static readonly int SniffHash = Animator.StringToHash("Sniff");
 	private static readonly int CatchHash = Animator.StringToHash("Catch");
@@ -175,12 +171,6 @@ public class BossCatAI : MonoBehaviour
 	private AudioSource voiceSource;
 	private AudioSource sniffSource;
 
-	// Procedural motion
-	private Quaternion modelBaseRotation;
-	private Vector3 modelBasePosition;
-	private Vector3 modelEuler;
-	private float modelLift;
-
 	void Awake()
 	{
 		patrol = GetComponent<CatPatrol>();
@@ -189,12 +179,6 @@ public class BossCatAI : MonoBehaviour
 
 		voiceSource = CreateAudioSource(0.5f, 40f);
 		sniffSource = CreateAudioSource(1f, sniffHearingDistance);
-
-		if (model != null)
-		{
-			modelBaseRotation = model.localRotation;
-			modelBasePosition = model.localPosition;
-		}
 	}
 
 	void Start()
@@ -277,11 +261,6 @@ public class BossCatAI : MonoBehaviour
 
 		playerWasMaskedLastFrame = PlayerMasked;
 		UpdateIcons();
-	}
-
-	void LateUpdate()
-	{
-		AnimateModel();
 	}
 
 	bool PlayerMasked => playerMask != null && playerMask.IsMasked;
@@ -830,68 +809,6 @@ public class BossCatAI : MonoBehaviour
 				return;
 			}
 		}
-	}
-
-	// Placeholder motion for the static model: waddle while walking, rear up to roar,
-	// nose down while sniffing/tracking, head tilt while suspicious, pounce on a catch.
-	void AnimateModel()
-	{
-		if (model == null)
-			return;
-
-		float t = Time.time;
-		float walk = Mathf.Clamp01(patrol.Agent.velocity.magnitude / Mathf.Max(chaseSpeed, 0.01f));
-		float stepRate = 5f + 5f * walk;
-
-		float pitch = 0f;
-		float roll = Mathf.Sin(t * stepRate) * 4f * walk;
-		float lift = Mathf.Abs(Mathf.Sin(t * stepRate)) * 0.05f * walk;
-
-		switch (state)
-		{
-			case BossState.Roar:
-				float k = Mathf.Sin(Mathf.Clamp01(1f - stateTimer / Mathf.Max(roarDuration, 0.01f)) * Mathf.PI);
-				pitch -= 14f * k;
-				lift += 0.15f * k;
-				break;
-			case BossState.Sniff:
-				pitch += 7f + Mathf.Sin(t * 18f) * 3f;
-				break;
-			case BossState.Track:
-				pitch += 4f + Mathf.Sin(t * 14f) * 1.5f;
-				break;
-			case BossState.Catch:
-				pitch += 18f;
-				break;
-			case BossState.DeskGrowl:
-				// Nose down at the desk, trembling with the growl.
-				pitch += 10f + Mathf.Sin(t * 22f) * 3f;
-				roll += Mathf.Sin(t * 31f) * 2f;
-				break;
-			case BossState.DeskWindUp:
-				// Rear up for the first 60%, then leap.
-				float w = Mathf.Clamp01(1f - stateTimer / Mathf.Max(slamWindUpDuration, 0.01f));
-				float rear = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(w / 0.6f));
-				float leap = w > 0.6f ? Mathf.Sin((w - 0.6f) / 0.4f * Mathf.PI * 0.5f) : 0f;
-				pitch -= 24f * rear - 10f * leap;
-				lift += 0.25f * rear + 0.6f * leap;
-				break;
-			case BossState.DeskSlam:
-				pitch += 22f;
-				break;
-		}
-
-		if (staring)
-			roll += 8f;
-
-		// The slam lands hard: snap down instead of easing.
-		float blendRate = state == BossState.DeskSlam ? 30f : 12f;
-		float blend = 1f - Mathf.Exp(-blendRate * Time.deltaTime);
-		modelEuler = Vector3.Lerp(modelEuler, new Vector3(pitch, 0f, roll), blend);
-		modelLift = Mathf.Lerp(modelLift, lift, blend);
-
-		model.localRotation = modelBaseRotation * Quaternion.Euler(modelEuler);
-		model.localPosition = modelBasePosition + Vector3.up * modelLift;
 	}
 
 	static Vector3 Flat(Vector3 v)
