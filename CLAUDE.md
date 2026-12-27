@@ -82,11 +82,11 @@ Renaming a scene breaks these string references.
 
 **Input**
 - `InputHandler` reads the project-wide actions (`InputSystem.actions`, defined in `Assets/InputSystem_Actions.inputactions`) by name: `Move`, `Look`, `Jump`, `Sprint`, `Mask`.
-- It forwards these to `PlayerController.Move/Look/Jump` and `PlayerMask.SetMaskActive`. The mask is held, not toggled: `started` puts it on and `canceled` takes it off.
+- It forwards these to `PlayerController.Move/Look/Jump` and `PlayerMask.SetMaskActive`. The mask is held, not toggled: `started` begins putting it on and `canceled` takes it off. The wear delay is `PlayerMask.wearTime`, not the binding's Hold interaction.
 - `PlayerInteractor` separately reads the `Interact` action.
 - Adding a new action means adding it to the `.inputactions` asset with the exact name the code looks up.
 
-**Player** (the `Player` child of `PlayerPrefab`, which has `PlayerController`, `CharacterController`, `PlayerMask`, `PlayerInventory`, `PlayerInteractor`, `PlayerLives`, and `ScentTrail`)
+**Player** (the `Player` child of `PlayerPrefab`, which has `PlayerController`, `CharacterController`, `PlayerMask`, `PlayerInventory`, `PlayerInteractor`, `PlayerLives`, `ScentTrail`, and `MaskFilter`)
 - `PlayerController` handles CharacterController movement, gravity, stamina for sprinting, sprint FOV, and head bob.
 - It uses the `CharacterController` on its own GameObject and the `playerCamera` assigned in the prefab (falling back to a child camera), so extra cameras in the scene, such as a minimap or cutscene camera, don't affect it.
 - `PlayerInteractor` raycasts from `Camera.main` along `interactableLayer` and calls `IInteractable.Interact(PlayerInventory)`. `BigCheese` and `SmallCheese` implement this interface. New pickups should implement `IInteractable` and sit on the interactable layer.
@@ -94,7 +94,7 @@ Renaming a scene breaks these string references.
   - **Glow:** pulsing emission through a MaterialPropertyBlock, on `Cheese_Glow`, a copy of the shared ingredients material with Emission on, used by both cheeses. Plus a camera-facing additive halo (`PickupGlowHalo`) and a small shadowless point light, both created at runtime.
   - **Motion:** it moves the whole root, collider included (it adds a kinematic Rigidbody), as an offset on top of the current position. Anything that moves a pickup and then measures it should call `ClearOffset()` first.
 - `PlayerInventory` raises `OnInventoryChanged(int smallCount, bool hasBigCheese)`, and the UI subscribes to it.
-- `PlayerMask.IsMasked` is the core stealth state. It swaps between the `unmaskedModel` and `maskedModel` GameObjects.
+- `PlayerMask.IsMasked` is the core stealth state. It swaps between the `unmaskedModel` and `maskedModel` GameObjects. `SetMaskActive(true)` only starts putting the mask on: `WearProgress` runs 0 to 1 over `wearTime` (0.4 s) and `IsMasked` turns true at 1, so cats still see an unmasked player until then. Taking it off ends `IsMasked` at once; `removeTime` is only the sack sliding away.
 - `PlayerLives`: `TryCatch()` (regular cats) costs a life and respawns the player; `TryCatchFatal()` (boss) ends the run. Both raise `OnCaught`; 0 lives or a fatal catch raises `OnGameOver` (`CaughtByBoss` tells which). It reloads the scene on game over only while `AutoReloadOnGameOver` is on; `GameMenuController` turns it off.
 - `ScentTrail` drops scent points while the player has the Big Cheese. `GetNextTarget` tells a tracker where to walk next; the player's own position always counts as fresh scent.
 - `PlayerController.ShakeCamera(degrees, seconds)` shakes the view (used by the alarm).
@@ -172,7 +172,8 @@ Renaming a scene breaks these string references.
 
 **UI**
 - `CheeseUIController` subscribes to `PlayerInventory.OnInventoryChanged`.
-- `MaskMeterController` owns the mask durability. It drains the meter while masked, regenerates it otherwise, and calls `PlayerMask.RemoveMask()` when the meter is empty.
+- `MaskMeterController` owns the mask durability. It drains the meter from the moment the mask starts going on (`PlayerMask.IsWanted`, in step with the wearing animation) until it is let go, regenerates it otherwise, and calls `PlayerMask.RemoveMask()` when the meter is empty.
+- `MaskFilter` (on the `Player` object) is the first-person view from inside the mask: a burlap cat-face sack with two small eye holes and stitches, after the mask in the main menu art. It builds its own overlay canvas at runtime (sorting order -10, behind the HUD), follows `PlayerMask.WearProgress`, and adds sway, a settle bounce and breathing. It hides while the player camera is off (debug free camera). The look (eye size, gap and tilt, cloth and stitch colours, optional cloth texture) is the `MaskSack` material and shader in `Assets/Material/Mask/`.
 - `UIManager` is a thin facade that wraps these two controllers.
 - `Billboard` (in `BillBoard.cs`) turns world-space icons, such as the cats' question-mark and chase icons, to face the camera.
 - `GameMenuController` is on the `GameMenus` prefab (`Assets/Prefab/UI/`, its own overlay canvas, sorting order 50, 1920 x 1080 reference), placed in all three level scenes.

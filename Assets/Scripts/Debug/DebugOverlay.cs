@@ -646,7 +646,7 @@ public class DebugOverlay : MonoBehaviour
 		if (inventory != null)
 			sb.AppendLine($"Small cheese: {inventory.smallCheeseCount}   Big Cheese: {(inventory.HasBigCheese ? "<color=#ffd040>YES</color>" : "no")}");
 		if (mask != null)
-			sb.Append($"Mask: {(mask.IsMasked ? "<color=#80c0ff>ON</color>" : "off")}");
+			sb.Append($"Mask: {(mask.IsMasked ? "<color=#80c0ff>ON</color>" : mask.IsWanted ? $"putting on {mask.WearProgress * 100f:0}%" : "off")}");
 		if (maskMeter != null)
 			sb.Append($"  {maskMeter.GetMaskDurabilityNormalized() * 100f:0}%");
 		sb.AppendLine();
@@ -679,6 +679,8 @@ public class DebugOverlay : MonoBehaviour
 		if (GUILayout.Button("Full lives")) lives.DebugSetLives(lives.MaxLives);
 		GUI.enabled = maskMeter != null;
 		if (GUILayout.Button("Refill mask")) maskMeter.Refill();
+		GUI.enabled = mask != null;
+		if (GUILayout.Button("Mask on/off")) mask.ToggleMask();
 		GUI.enabled = true;
 		GUILayout.EndHorizontal();
 	}

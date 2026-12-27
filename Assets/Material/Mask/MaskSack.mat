@@ -1,0 +1,58 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: MaskSack
+  m_Shader: {fileID: 4800000, guid: 08597c8be7cffd24ebbab1483df13dd4, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _ClothTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MainTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Brush: 0
+    - _EdgeShadow: 0.55
+    - _EyeGap: 0.08
+    - _EyeHeight: 0.45
+    - _EyeTilt: 9
+    - _EyeWidth: 0.52
+    - _EyeY: 0.01
+    - _Folds: 0.6
+    - _Fray: 0.006
+    - _Inside: 0.13
+    - _LightLeak: 0.35
+    - _Outline: 0.007
+    - _Ragged: 0.012
+    - _Rim: 0.72
+    - _RimWidth: 0.16
+    - _Stitches: 0.9
+    - _Threads: 74
+    - _WeaveStrength: 1
+    m_Colors:
+    - _ClothColor: {r: 0.65999997, g: 0.49, b: 0.29999998, a: 1}
+    - _StitchColor: {r: 0.26999995, g: 0.10999996, b: 0.049999982, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

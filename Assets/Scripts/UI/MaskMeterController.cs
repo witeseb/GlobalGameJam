@@ -39,7 +39,9 @@ public class MaskMeterController : MonoBehaviour
         if (playerMask == null)
             return;
 
-        if (playerMask.IsMasked)
+        // IsWanted, not IsMasked: the bar starts to drain together with the wearing animation,
+        // not only once the mask is fully on.
+        if (playerMask.IsWanted)
         {
             currentMaskDurability -= maskDrainRate * Time.deltaTime;
         }

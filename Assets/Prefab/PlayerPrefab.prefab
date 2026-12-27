@@ -334,6 +334,7 @@ GameObject:
   - component: {fileID: 8363717758988269559}
   - component: {fileID: 7054645587995407087}
   - component: {fileID: 5400878946215802775}
+  - component: {fileID: 2968752056466070682}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -429,6 +430,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 29e9d64a906d9ed46bdc6fa5ca4db3dd, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerMask
+  wearTime: 0.4
+  removeTime: 0.25
   unmaskedModel: {fileID: 5893248707530601312}
   maskedModel: {fileID: 6731195023618701087}
   logMaskChanges: 0
@@ -519,6 +522,30 @@ MonoBehaviour:
   lifetime: 25
   maxPoints: 512
   drawGizmos: 1
+--- !u!114 &2968752056466070682
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6617423677955213050}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9cc590b17cacc2d42b3cf00ca1ccf038, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MaskFilter
+  playerMask: {fileID: 6047816361531422507}
+  sackMaterial: {fileID: 2100000, guid: 615c64188f32386498ac3a8ebc363b09, type: 2}
+  sortingOrder: -10
+  lookLag: 0.0002
+  stepBounce: 0.35
+  maxSway: 0.035
+  swaySmoothTime: 0.09
+  settleKick: 0.7
+  settleStiffness: 220
+  settleDamping: 14
+  breathAmount: 0.012
+  breathsPerSecond: 0.35
 --- !u!1 &6731195023618701087
 GameObject:
   m_ObjectHideFlags: 0

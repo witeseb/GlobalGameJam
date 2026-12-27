@@ -50,6 +50,15 @@ private void Awake()
 		_sprintAction?.Disable();
 	}
 
+	// The actions outlive the scene, so a reload must not leave them calling a destroyed player.
+	private void OnDestroy()
+	{
+		if (_maskAction == null)
+			return;
+		_maskAction.started -= OnMaskStarted;
+		_maskAction.canceled -= OnMaskCanceled;
+	}
+
 	private void Start()
 	{
 		_moveAction = InputSystem.actions.FindAction("Move");
